@@ -1,0 +1,35 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / frontend
+node_modules/
+dist/
+build/
+.vite/
+
+# Cloud / deployment output
+.serverless/
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# Local files
+.DS_Store
+*.log
+
+# Large generated or binary assets
+*.zip
+*.mp4
+*.mov
+*.avi
+*.onnx
+*.pt
+*.pth
