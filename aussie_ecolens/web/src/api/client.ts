@@ -1,0 +1,141 @@
+import { env } from "../config/env";
+import type {
+  ApiMessage,
+  BulkTagUpdateRequest,
+  DeleteFilesRequest,
+  NotificationSubscribeRequest,
+  SearchBySpeciesRequest,
+  SearchByTagsRequest,
+  SearchResult
+} from "./types";
+
+export class ApiError extends Error {
+  status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function parseResponse<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    const fallback = `Request failed with status ${response.status}`;
+    let message = fallback;
+
+    try {
+      const body = (await response.json()) as Partial<ApiMessage>;
+      message = body.message ?? fallback;
+    } catch {
+      message = fallback;
+    }
+
+    throw new ApiError(message, response.status);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return (await response.json()) as T;
+}
+
+function createHeaders(token: string, json = true) {
+  const headers = new Headers({
+    Authorization: `Bearer ${token}`
+  });
+
+  if (json) {
+    headers.set("Content-Type", "application/json");
+  }
+
+  return headers;
+}
+
+function endpoint(path: string) {
+  return `${env.apiBaseUrl.replace(/\/$/, "")}${path}`;
+}
+
+export async function uploadFiles(files: FileList | File[], token: string) {
+  const form = new FormData();
+  Array.from(files).forEach((file) => form.append("files", file));
+
+  const response = await fetch(endpoint("/uploads"), {
+    method: "POST",
+    headers: createHeaders(token, false),
+    body: form
+  });
+
+  return parseResponse<SearchResult[]>(response);
+}
+
+export async function searchByTags(payload: SearchByTagsRequest, token: string) {
+  const response = await fetch(endpoint("/search/tags"), {
+    method: "POST",
+    headers: createHeaders(token),
+    body: JSON.stringify(payload)
+  });
+
+  return parseResponse<SearchResult[]>(response);
+}
+
+export async function searchBySpecies(payload: SearchBySpeciesRequest, token: string) {
+  const response = await fetch(endpoint("/search/species"), {
+    method: "POST",
+    headers: createHeaders(token),
+    body: JSON.stringify(payload)
+  });
+
+  return parseResponse<SearchResult[]>(response);
+}
+
+export async function lookupFullImage(thumbnailUrl: string, token: string) {
+  const response = await fetch(endpoint(`/lookup/full-image?thumbnailUrl=${encodeURIComponent(thumbnailUrl)}`), {
+    headers: createHeaders(token, false)
+  });
+
+  return parseResponse<{ originalUrl: string }>(response);
+}
+
+export async function searchByUploadedFile(file: File, token: string) {
+  const form = new FormData();
+  form.append("file", file);
+
+  const response = await fetch(endpoint("/search/file"), {
+    method: "POST",
+    headers: createHeaders(token, false),
+    body: form
+  });
+
+  return parseResponse<SearchResult[]>(response);
+}
+
+export async function updateTags(payload: BulkTagUpdateRequest, token: string) {
+  const response = await fetch(endpoint("/tags/bulk"), {
+    method: "POST",
+    headers: createHeaders(token),
+    body: JSON.stringify(payload)
+  });
+
+  return parseResponse<ApiMessage>(response);
+}
+
+export async function deleteFiles(payload: DeleteFilesRequest, token: string) {
+  const response = await fetch(endpoint("/files/delete"), {
+    method: "POST",
+    headers: createHeaders(token),
+    body: JSON.stringify(payload)
+  });
+
+  return parseResponse<ApiMessage>(response);
+}
+
+export async function subscribeToNotifications(payload: NotificationSubscribeRequest, token: string) {
+  const response = await fetch(endpoint("/notifications/subscribe"), {
+    method: "POST",
+    headers: createHeaders(token),
+    body: JSON.stringify(payload)
+  });
+
+  return parseResponse<ApiMessage>(response);
+}

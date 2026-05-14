@@ -1,0 +1,506 @@
+import { type FormEvent, useState } from "react";
+import {
+  deleteFiles,
+  lookupFullImage,
+  searchBySpecies,
+  searchByTags,
+  searchByUploadedFile,
+  subscribeToNotifications,
+  updateTags,
+  uploadFiles
+} from "../api/client";
+import type { SearchResult, TagCounts } from "../api/types";
+import { ResultGrid } from "../components/ResultGrid";
+import { StatusMessage } from "../components/StatusMessage";
+
+interface DashboardPageProps {
+  accessToken: string;
+}
+
+type Status = {
+  type: "info" | "success" | "error";
+  message: string;
+} | null;
+
+type ActiveTool = "upload" | "search" | "manage" | "alerts";
+
+function parseTagCounts(input: string): TagCounts {
+  const value = input.trim();
+
+  if (!value) {
+    throw new Error("Please enter at least one tag.");
+  }
+
+  if (value.startsWith("{")) {
+    const parsed = JSON.parse(value) as Record<string, unknown>;
+    return Object.fromEntries(
+      Object.entries(parsed).map(([tag, count]) => {
+        const numericCount = Number(count);
+        if (!tag || !Number.isFinite(numericCount) || numericCount < 1) {
+          throw new Error("Tag counts must be positive numbers.");
+        }
+        return [tag, numericCount];
+      })
+    );
+  }
+
+  return Object.fromEntries(
+    value.split(/[,\n]/).map((item) => {
+      const [tag, count = "1"] = item.split(":").map((part) => part.trim());
+      const numericCount = Number(count);
+      if (!tag || !Number.isFinite(numericCount) || numericCount < 1) {
+        throw new Error("Use tag:count format, for example koala:2.");
+      }
+      return [tag, numericCount];
+    })
+  );
+}
+
+function parseList(input: string) {
+  return input
+    .split(/[,\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+export function DashboardPage({ accessToken }: DashboardPageProps) {
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [status, setStatus] = useState<Status>(null);
+  const [isBusy, setIsBusy] = useState(false);
+  const [activeTool, setActiveTool] = useState<ActiveTool>("upload");
+
+  const [uploadFilesInput, setUploadFilesInput] = useState<FileList | null>(null);
+  const [tagQuery, setTagQuery] = useState('{"koala": 1}');
+  const [speciesQuery, setSpeciesQuery] = useState("koala, wombat");
+  const [thumbnailUrl, setThumbnailUrl] = useState("");
+  const [queryFile, setQueryFile] = useState<File | null>(null);
+  const [adminUrls, setAdminUrls] = useState("");
+  const [adminTags, setAdminTags] = useState("");
+  const [tagOperation, setTagOperation] = useState<"1" | "0">("1");
+  const [notificationEmail, setNotificationEmail] = useState("");
+  const [notificationTags, setNotificationTags] = useState("");
+
+  async function runAction<T>(message: string, action: () => Promise<T>) {
+    setIsBusy(true);
+    setStatus({ type: "info", message });
+
+    try {
+      const response = await action();
+      setStatus({ type: "success", message: "Done." });
+      return response;
+    } catch (error) {
+      setStatus({
+        type: "error",
+        message: error instanceof Error ? error.message : "Something went wrong."
+      });
+      return null;
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  async function handleUpload(event: FormEvent) {
+    event.preventDefault();
+    if (!uploadFilesInput || uploadFilesInput.length === 0) {
+      setStatus({ type: "error", message: "Please choose at least one image or video." });
+      return;
+    }
+
+    const response = await runAction("Uploading files...", () => uploadFiles(uploadFilesInput, accessToken));
+    if (response) {
+      setResults(response);
+      setStatus({ type: "success", message: `Uploaded ${response.length} file result(s).` });
+    }
+  }
+
+  async function handleTagSearch(event: FormEvent) {
+    event.preventDefault();
+
+    let tags: TagCounts;
+    try {
+      tags = parseTagCounts(tagQuery);
+    } catch (error) {
+      setStatus({
+        type: "error",
+        message: error instanceof Error ? error.message : "Please check the tag query."
+      });
+      return;
+    }
+
+    const response = await runAction("Searching by tag counts...", () => searchByTags({ tags }, accessToken));
+    if (response) {
+      setResults(response);
+      setStatus({ type: "success", message: `Found ${response.length} matching result(s).` });
+    }
+  }
+
+  async function handleSpeciesSearch(event: FormEvent) {
+    event.preventDefault();
+    const species = parseList(speciesQuery);
+    if (species.length === 0) {
+      setStatus({ type: "error", message: "Please enter at least one species." });
+      return;
+    }
+
+    const response = await runAction("Searching by species...", () => searchBySpecies({ species }, accessToken));
+    if (response) {
+      setResults(response);
+      setStatus({ type: "success", message: `Found ${response.length} matching result(s).` });
+    }
+  }
+
+  async function handleThumbnailLookup(event: FormEvent) {
+    event.preventDefault();
+    if (!thumbnailUrl.trim()) {
+      setStatus({ type: "error", message: "Please paste a thumbnail URL." });
+      return;
+    }
+
+    const response = await runAction("Looking up original image...", () =>
+      lookupFullImage(thumbnailUrl.trim(), accessToken)
+    );
+    if (response) {
+      window.open(response.originalUrl, "_blank", "noreferrer");
+    }
+  }
+
+  async function handleQueryFileSearch(event: FormEvent) {
+    event.preventDefault();
+    if (!queryFile) {
+      setStatus({ type: "error", message: "Please choose a query image or video." });
+      return;
+    }
+
+    const response = await runAction("Detecting query file tags...", () => searchByUploadedFile(queryFile, accessToken));
+    if (response) {
+      setResults(response);
+      setStatus({ type: "success", message: `Found ${response.length} matching result(s).` });
+    }
+  }
+
+  async function handleTagUpdate(event: FormEvent) {
+    event.preventDefault();
+    const urls = parseList(adminUrls);
+    const tags = parseList(adminTags);
+
+    if (urls.length === 0 || tags.length === 0) {
+      setStatus({ type: "error", message: "Please enter URLs and tags." });
+      return;
+    }
+
+    const response = await runAction("Updating tags...", () =>
+      updateTags({ urls, tags, operation: Number(tagOperation) as 1 | 0 }, accessToken)
+    );
+    if (response) {
+      setStatus({ type: "success", message: response.message || "Tags updated." });
+    }
+  }
+
+  async function handleDelete() {
+    const urls = parseList(adminUrls);
+
+    if (urls.length === 0) {
+      setStatus({ type: "error", message: "Please enter file URLs to delete." });
+      return;
+    }
+
+    const response = await runAction("Deleting files...", () => deleteFiles({ urls }, accessToken));
+    if (response) {
+      setResults((current) => current.filter((result) => !urls.includes(result.originalUrl)));
+      setStatus({ type: "success", message: response.message || "Files deleted." });
+    }
+  }
+
+  async function handleSubscribe(event: FormEvent) {
+    event.preventDefault();
+    const tags = parseList(notificationTags);
+
+    if (!notificationEmail.trim() || tags.length === 0) {
+      setStatus({ type: "error", message: "Please enter an email and at least one tag." });
+      return;
+    }
+
+    const response = await runAction("Subscribing to notifications...", () =>
+      subscribeToNotifications({ email: notificationEmail.trim(), tags }, accessToken)
+    );
+    if (response) {
+      setStatus({ type: "success", message: response.message || "Notification subscription created." });
+    }
+  }
+
+  const tools: Array<{ id: ActiveTool; title: string; description: string }> = [
+    {
+      id: "upload",
+      title: "Upload",
+      description: "Add new wildlife images or videos"
+    },
+    {
+      id: "search",
+      title: "Search",
+      description: "Find observations by species or image"
+    },
+    {
+      id: "manage",
+      title: "Manage",
+      description: "Edit tags and remove files"
+    },
+    {
+      id: "alerts",
+      title: "Alerts",
+      description: "Subscribe to species updates"
+    }
+  ];
+
+  return (
+    <div className="dashboard">
+      <section className="product-hero">
+        <div className="hero-copy">
+          <p className="eyebrow">Wildlife intelligence platform</p>
+          <h2>Discover, classify, and manage Australian wildlife observations.</h2>
+          <p>
+            Upload camera-trap media, search detected species, curate tags, and monitor species activity from one
+            secure workspace.
+          </p>
+          <div className="hero-actions">
+            <button type="button" onClick={() => setActiveTool("upload")}>
+              Upload observation
+            </button>
+            <button className="secondary-button" type="button" onClick={() => setActiveTool("search")}>
+              Search library
+            </button>
+          </div>
+        </div>
+
+        <div className="hero-card">
+          <span className="hero-card-label">Current session</span>
+          <strong>{results.length}</strong>
+          <span>matching result{results.length === 1 ? "" : "s"}</span>
+        </div>
+      </section>
+
+      <section className="metric-strip" aria-label="Platform highlights">
+        <div>
+          <span>Protected</span>
+          <strong>Cognito auth</strong>
+        </div>
+        <div>
+          <span>Supported media</span>
+          <strong>Images & videos</strong>
+        </div>
+        <div>
+          <span>Search mode</span>
+          <strong>Species + tag counts</strong>
+        </div>
+      </section>
+
+      {status && <StatusMessage type={status.type}>{status.message}</StatusMessage>}
+
+      <nav className="workflow-tabs" aria-label="Aussie EcoLens tools">
+        {tools.map((tool) => (
+          <button
+            className={activeTool === tool.id ? "tab-button active" : "tab-button"}
+            key={tool.id}
+            type="button"
+            onClick={() => setActiveTool(tool.id)}
+          >
+            <span>{tool.title}</span>
+            <small>{tool.description}</small>
+          </button>
+        ))}
+      </nav>
+
+      <section className="workspace-layout">
+        <div className="tool-panel">
+          {activeTool === "upload" && (
+            <div className="panel-section">
+              <div className="section-heading">
+                <p className="eyebrow">New observation</p>
+                <h2>Upload media</h2>
+                <p>Choose one or more images or videos. Processing starts automatically after upload.</p>
+              </div>
+
+              <form className="form-card" onSubmit={handleUpload}>
+                <label className="file-drop">
+                  <input
+                    type="file"
+                    accept="image/*,video/*"
+                    multiple
+                    onChange={(event) => setUploadFilesInput(event.currentTarget.files)}
+                  />
+                  <span>Drag files here or click to browse</span>
+                  <small>{uploadFilesInput?.length ? `${uploadFilesInput.length} selected` : "JPG, PNG, MP4, MOV"}</small>
+                </label>
+
+                <button type="submit" disabled={isBusy}>
+                  Start upload
+                </button>
+              </form>
+            </div>
+          )}
+
+          {activeTool === "search" && (
+            <div className="panel-section">
+              <div className="section-heading">
+                <p className="eyebrow">Observation library</p>
+                <h2>Search detections</h2>
+                <p>Search by known species, required tag counts, a reference file, or a thumbnail URL.</p>
+              </div>
+
+              <div className="stacked-forms">
+                <form className="form-card elevated-card" onSubmit={handleSpeciesSearch}>
+                  <label>
+                    Species
+                    <input
+                      type="text"
+                      value={speciesQuery}
+                      onChange={(event) => setSpeciesQuery(event.currentTarget.value)}
+                      placeholder="koala, wombat"
+                    />
+                  </label>
+                  <button type="submit" disabled={isBusy}>
+                    Search species
+                  </button>
+                </form>
+
+                <form className="form-card elevated-card" onSubmit={handleTagSearch}>
+                  <label>
+                    Minimum counts
+                    <input
+                      type="text"
+                      value={tagQuery}
+                      onChange={(event) => setTagQuery(event.currentTarget.value)}
+                      placeholder="koala:2, wombat:1"
+                    />
+                  </label>
+                  <button type="submit" disabled={isBusy}>
+                    Search tag counts
+                  </button>
+                </form>
+
+                <form className="form-card elevated-card" onSubmit={handleQueryFileSearch}>
+                  <label>
+                    Reference file
+                    <input
+                      type="file"
+                      accept="image/*,video/*"
+                      onChange={(event) => setQueryFile(event.currentTarget.files?.[0] ?? null)}
+                    />
+                  </label>
+                  <button type="submit" disabled={isBusy}>
+                    Match similar tags
+                  </button>
+                </form>
+
+                <form className="form-card elevated-card" onSubmit={handleThumbnailLookup}>
+                  <label>
+                    Thumbnail URL
+                    <input
+                      type="url"
+                      placeholder="https://..."
+                      value={thumbnailUrl}
+                      onChange={(event) => setThumbnailUrl(event.currentTarget.value)}
+                    />
+                  </label>
+                  <button type="submit" disabled={isBusy}>
+                    Open original image
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {activeTool === "manage" && (
+            <div className="panel-section">
+              <div className="section-heading">
+                <p className="eyebrow">Curate records</p>
+                <h2>Manage observations</h2>
+                <p>Paste one or more file URLs to update tags or remove records from the library.</p>
+              </div>
+
+              <form className="form-card admin-form" onSubmit={handleTagUpdate}>
+                <label>
+                  File URLs
+                  <textarea
+                    value={adminUrls}
+                    onChange={(event) => setAdminUrls(event.currentTarget.value)}
+                    placeholder="One URL per line"
+                    rows={4}
+                  />
+                </label>
+                <label>
+                  Tags
+                  <input
+                    type="text"
+                    placeholder="koala, wombat"
+                    value={adminTags}
+                    onChange={(event) => setAdminTags(event.currentTarget.value)}
+                  />
+                </label>
+                <label>
+                  Action
+                  <select
+                    value={tagOperation}
+                    onChange={(event) => setTagOperation(event.currentTarget.value as "1" | "0")}
+                  >
+                    <option value="1">Add tags</option>
+                    <option value="0">Remove tags</option>
+                  </select>
+                </label>
+                <div className="button-row">
+                  <button type="submit" disabled={isBusy}>
+                    Save tag changes
+                  </button>
+                  <button className="danger-button" type="button" disabled={isBusy} onClick={handleDelete}>
+                    Delete selected files
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {activeTool === "alerts" && (
+            <div className="panel-section">
+              <div className="section-heading">
+                <p className="eyebrow">Species watchlist</p>
+                <h2>Notification alerts</h2>
+                <p>Receive an email when new or updated observations include selected species tags.</p>
+              </div>
+
+              <form className="form-card" onSubmit={handleSubscribe}>
+                <label>
+                  Email address
+                  <input
+                    type="email"
+                    placeholder="student@example.com"
+                    value={notificationEmail}
+                    onChange={(event) => setNotificationEmail(event.currentTarget.value)}
+                  />
+                </label>
+                <label>
+                  Species tags
+                  <input
+                    type="text"
+                    placeholder="koala, wombat"
+                    value={notificationTags}
+                    onChange={(event) => setNotificationTags(event.currentTarget.value)}
+                  />
+                </label>
+                <button type="submit" disabled={isBusy}>
+                  Create alert
+                </button>
+              </form>
+            </div>
+          )}
+        </div>
+
+        <div className="results-panel">
+          <div className="section-heading compact">
+            <p className="eyebrow">Results</p>
+            <h2>Observation matches</h2>
+          </div>
+          <ResultGrid results={results} />
+        </div>
+      </section>
+    </div>
+  );
+}

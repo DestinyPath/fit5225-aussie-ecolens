@@ -169,6 +169,7 @@ Create these folders at `Assignment2/` (this README lives here):
 ## AI usage statement (repo-level)
 
 If you use GenAI tools, keep a short note in `docs/` describing:
+
 - what you used
 - where you used it (e.g. “drafted README/report outline”, “helped debug IAM policy”)
 - what you verified/changed manually
@@ -179,3 +180,8 @@ If you use GenAI tools, keep a short note in `docs/` describing:
 - Starter package: `Resource/AussieEcoLense.zip`
 - Test images: `Resource/test_images.zip`
 
+
+
+
+
+我们用 AWS 作为主入口和认证平台，GCP 作为 AI tagging 和 metadata database 平台。所有用户请求先进 AWS API Gateway，通过 Cognito 验证后进入 Lambda。文件上传到 S3，上传后触发处理流程，AI tagging 由 GCP Cloud Run 完成，结果写入 Firestore，前端通过 AWS API 查询结果。
