@@ -1,12 +1,33 @@
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "react-oidc-context";
-import { getMissingConfigKeys } from "./config/env";
+import { env, getMissingConfigKeys } from "./config/env";
 import { PageShell } from "./components/PageShell";
 import { StatusMessage } from "./components/StatusMessage";
 import { DashboardPage } from "./pages/DashboardPage";
 
+function readOAuthRedirectError() {
+  const params = new URLSearchParams(window.location.search);
+  return params.get("error_description") ?? params.get("error");
+}
+
 export function App() {
   const auth = useAuth();
   const missingConfig = getMissingConfigKeys();
+  const [redirectError, setRedirectError] = useState<string | null>(() => readOAuthRedirectError());
+
+  useEffect(() => {
+    const message = readOAuthRedirectError();
+    if (message) {
+      setRedirectError(message);
+    }
+  }, [auth.isAuthenticated, auth.error]);
+
+  const signInError = useMemo(() => {
+    if (auth.error?.message) {
+      return auth.error.message;
+    }
+    return redirectError;
+  }, [auth.error, redirectError]);
 
   if (auth.isLoading) {
     return (
@@ -29,10 +50,13 @@ export function App() {
           <h1>AI-powered wildlife observation, built for field teams.</h1>
           <p>Upload media, discover species, curate records, and monitor wildlife activity from a secure dashboard.</p>
 
-          {auth.error && <StatusMessage type="error">{auth.error.message}</StatusMessage>}
+          {signInError && <StatusMessage type="error">{signInError}</StatusMessage>}
           {missingConfig.length > 0 && (
             <StatusMessage type="error">Sign-in is not configured yet.</StatusMessage>
           )}
+          <p className="muted">
+            Cognito client: <code>{env.cognitoClientId || "not set"}</code>
+          </p>
 
           <button type="button" onClick={() => void auth.signinRedirect()} disabled={missingConfig.length > 0}>
             Sign in with Cognito

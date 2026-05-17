@@ -1,0 +1,14 @@
+version = 0.1
+
+[default.deploy.parameters]
+stack_name = "aussie-ecolens-api"
+resolve_s3 = true
+s3_prefix = "aussie-ecolens-api"
+region = "ap-southeast-2"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM"
+parameter_overrides = "CognitoUserPoolId=ap-southeast-2_b2sdoex0b CognitoAppClientId=679c0i5eio6g65t6cib5eof5e9 MediaBucketName=media-aussie-ecolens-237422644215-ap-southeast-2 MediaPublicBaseUrl=https://media-aussie-ecolens-237422644215-ap-southeast-2.s3.ap-southeast-2.amazonaws.com FrontendOrigin=https://d2oxs37g6f6g0h.cloudfront.net RepositoryBackend=memory"
+
+[default.build.parameters]
+cached = true
+parallel = true

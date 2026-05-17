@@ -1,0 +1,207 @@
+from __future__ import annotations
+
+from uuid import uuid4
+
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.requests import Request
+
+from api.schemas import (
+    ApiMessageModel,
+    BulkTagUpdateModel,
+    DeleteFilesModel,
+    LookupResponseModel,
+    NotificationSubscribeModel,
+    SpeciesSearchModel,
+    TagCountsModel,
+)
+from shared.auth import auth_dependency, require_auth
+from shared.models import NotificationSubscription, Observation
+from shared.repository import get_repository
+from shared.search import filter_by_species, filter_by_tag_counts
+from shared.storage import delete_objects_for_urls, sha256_checksum, upload_bytes
+from shared.tagger import infer_tags
+
+app = FastAPI(title="Aussie EcoLens API", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(_: Request, exc: HTTPException):
+    detail = exc.detail
+    if isinstance(detail, dict) and "message" in detail:
+        message = detail["message"]
+    elif isinstance(detail, str):
+        message = detail
+    else:
+        message = "Request failed."
+    return JSONResponse(status_code=exc.status_code, content={"message": message})
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(_: Request, exc: RequestValidationError):
+    errors = exc.errors()
+    message = errors[0]["msg"] if errors else "Invalid request."
+    return JSONResponse(status_code=400, content={"message": message})
+
+
+@app.get("/health")
+async def health() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.post("/uploads")
+async def upload_files(
+    files: list[UploadFile] = File(...),
+    _claims: dict = auth_dependency,
+):
+    if not files:
+        raise HTTPException(status_code=400, detail={"message": "Please upload at least one file."})
+
+    repository = get_repository()
+    results: list[dict] = []
+
+    for upload in files:
+        content = await upload.read()
+        if not content:
+            raise HTTPException(status_code=400, detail={"message": f"File {upload.filename} is empty."})
+
+        checksum = sha256_checksum(content)
+        existing = repository.get_by_checksum(checksum)
+        if existing:
+            results.append(existing.to_api())
+            continue
+
+        tags = await infer_tags(upload.filename or "upload.bin", content, upload.content_type)
+        original_url, thumbnail_url = await upload_bytes(
+            upload.filename or "upload.bin",
+            content,
+            upload.content_type,
+        )
+        file_type = "video" if (upload.content_type or "").startswith("video/") else "image"
+
+        observation = Observation(
+            id=uuid4().hex,
+            file_name=upload.filename or "upload.bin",
+            file_type=file_type,
+            original_url=original_url,
+            thumbnail_url=thumbnail_url,
+            tags=tags,
+            checksum=checksum,
+        )
+        saved = repository.save(observation)
+        results.append(saved.to_api())
+
+    return results
+
+
+@app.post("/search/tags")
+async def search_by_tags(payload: TagCountsModel, _claims: dict = auth_dependency):
+    repository = get_repository()
+    matches = filter_by_tag_counts(repository.list_all(), payload.tags)
+    return [item.to_api() for item in matches]
+
+
+@app.post("/search/species")
+async def search_by_species(payload: SpeciesSearchModel, _claims: dict = auth_dependency):
+    repository = get_repository()
+    matches = filter_by_species(repository.list_all(), payload.species)
+    return [item.to_api() for item in matches]
+
+
+@app.get("/lookup/full-image")
+async def lookup_full_image(
+    thumbnailUrl: str = Query(min_length=1),
+    _claims: dict = auth_dependency,
+):
+    repository = get_repository()
+    observation = repository.get_by_thumbnail_url(thumbnailUrl)
+    if not observation:
+        raise HTTPException(status_code=404, detail={"message": "Thumbnail URL not found."})
+    return LookupResponseModel(originalUrl=observation.original_url)
+
+
+@app.post("/search/file")
+async def search_by_uploaded_file(
+    file: UploadFile = File(...),
+    _claims: dict = auth_dependency,
+):
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail={"message": "Query file is empty."})
+
+    tags = await infer_tags(file.filename or "query.bin", content, file.content_type)
+    repository = get_repository()
+    matches = filter_by_tag_counts(repository.list_all(), tags)
+    return [item.to_api() for item in matches]
+
+
+@app.post("/tags/bulk")
+async def bulk_update_tags(payload: BulkTagUpdateModel, _claims: dict = auth_dependency):
+    repository = get_repository()
+    updated = repository.update_tags(payload.urls, payload.tags, payload.operation)
+    if updated == 0:
+        raise HTTPException(status_code=404, detail={"message": "No matching files were found."})
+    return ApiMessageModel(message=f"Updated tags on {updated} file(s).")
+
+
+@app.post("/files/delete")
+async def delete_files(payload: DeleteFilesModel, _claims: dict = auth_dependency):
+    repository = get_repository()
+    observations = [repository.get_by_original_url(url) for url in payload.urls]
+    thumbnail_urls = [
+        observation.thumbnail_url
+        for observation in observations
+        if observation and observation.thumbnail_url
+    ]
+    delete_urls = list(payload.urls) + [url for url in thumbnail_urls if url]
+
+    try:
+        delete_objects_for_urls(delete_urls)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail={"message": f"Failed to delete storage objects: {exc}"},
+        ) from exc
+
+    deleted = repository.delete_by_urls(payload.urls)
+    if deleted == 0:
+        raise HTTPException(status_code=404, detail={"message": "No matching files were found."})
+    return ApiMessageModel(message=f"Deleted {deleted} file(s).")
+
+
+@app.post("/notifications/subscribe")
+async def subscribe_notifications(
+    payload: NotificationSubscribeModel,
+    _claims: dict = auth_dependency,
+):
+    repository = get_repository()
+    repository.add_subscription(
+        NotificationSubscription(email=payload.email, tags=payload.tags)
+    )
+
+    settings_message = "Notification subscription saved."
+    from shared.config import get_settings
+
+    settings = get_settings()
+    if settings.sns_topic_arn:
+        import boto3
+
+        client = boto3.client("sns")
+        client.subscribe(
+            TopicArn=settings.sns_topic_arn,
+            Protocol="email",
+            Endpoint=payload.email,
+        )
+        settings_message = "Notification subscription saved and SNS email confirmation sent."
+
+    return ApiMessageModel(message=settings_message)
