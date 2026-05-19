@@ -1,0 +1,165 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Aussie EcoLens API (Lambda + HTTP API + Cognito)
+
+Parameters:
+  CognitoUserPoolId:
+    Type: String
+    Default: ap-southeast-2_b2sdoex0b
+  CognitoAppClientId:
+    Type: String
+    Default: 679c0i5eio6g65t6cib5eof5e9
+  MediaBucketName:
+    Type: String
+    Default: media-aussie-ecolens-237422644215-ap-southeast-2
+  MediaPublicBaseUrl:
+    Type: String
+    Default: https://media-aussie-ecolens-237422644215-ap-southeast-2.s3.ap-southeast-2.amazonaws.com
+  FrontendOrigin:
+    Type: String
+    Default: https://d2oxs37g6f6g0h.cloudfront.net
+  RepositoryBackend:
+    Type: String
+    Default: dynamodb
+    AllowedValues:
+      - memory
+      - dynamodb
+      - firestore
+  TaggerUrl:
+    Type: String
+    Default: ""
+
+Globals:
+  Function:
+    Timeout: 120
+    MemorySize: 1024
+    Runtime: python3.13
+    Architectures:
+      - x86_64
+
+Resources:
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: prod
+      CorsConfiguration:
+        AllowCredentials: true
+        AllowHeaders:
+          - Authorization
+          - Content-Type
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+        AllowOrigins:
+          - !Ref FrontendOrigin
+          - http://localhost:5173
+        MaxAge: 86400
+
+  ObservationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+        - AttributeName: checksum
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: ChecksumIndex
+          KeySchema:
+            - AttributeName: checksum
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
+
+  SubscriptionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  NotificationsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Aussie EcoLens species alerts
+      TopicName: aussie-ecolens-species-alerts
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .lambda-src/
+      Handler: api.handler.handler
+      Description: Aussie EcoLens REST API
+      Environment:
+        Variables:
+          AUTH_DISABLED: "false"
+          COGNITO_REGION: !Ref AWS::Region
+          COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
+          COGNITO_APP_CLIENT_ID: !Ref CognitoAppClientId
+          S3_BUCKET_NAME: !Ref MediaBucketName
+          S3_ORIGINAL_PREFIX: originals/
+          S3_THUMBNAIL_PREFIX: thumbnails/
+          S3_PUBLIC_BASE_URL: !Ref MediaPublicBaseUrl
+          REPOSITORY_BACKEND: !Ref RepositoryBackend
+          DYNAMODB_TABLE: !Ref ObservationsTable
+          DYNAMODB_SUBSCRIPTIONS_TABLE: !Ref SubscriptionsTable
+          SNS_TOPIC_ARN: !Ref NotificationsTopic
+          API_GATEWAY_BASE_PATH: /prod
+          TAGGER_URL: !Ref TaggerUrl
+          TAGGER_VIDEO_TIMEOUT_SECONDS: "12"
+          TAGGER_VIDEO_FALLBACK_MOCK: "true"
+          TAGGER_VIDEO_SYNC_IN_LAMBDA: "false"
+          FRONTEND_ORIGIN: !Ref FrontendOrigin
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref MediaBucketName
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ObservationsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SubscriptionsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:Publish
+                - sns:Subscribe
+                - sns:SetSubscriptionAttributes
+              Resource: !Ref NotificationsTopic
+      Events:
+        ProxyApi:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: ANY
+        RootApi:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /
+            Method: ANY
+    Metadata:
+      BuildMethod: python3.13
+
+Outputs:
+  ApiUrl:
+    Description: API Gateway base URL (set VITE_API_BASE_URL to this)
+    Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod
+  NotificationsTopicArn:
+    Description: SNS topic for species email alerts
+    Value: !Ref NotificationsTopic
+  SubscriptionsTableName:
+    Value: !Ref SubscriptionsTable
+  MediaBucketName:
+    Value: !Ref MediaBucketName

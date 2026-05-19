@@ -1,14 +1,103 @@
 # Services
 
-Serverless backend functions for Aussie EcoLens.
+REST API for Aussie EcoLens. Matches the frontend contract in `web/src/api/client.ts`.
 
-Suggested modules:
+## Layout
 
-- `ingestion/`: upload handling, checksum calculation, duplicate detection, and storage events.
-- `thumbnailer/`: image thumbnail generation.
-- `tagger/`: image tagging, video frame extraction, and model inference.
-- `query-api/`: REST endpoints for tag search, species search, thumbnail lookup, and query-by-upload.
-- `admin-api/`: bulk tag editing and file deletion.
-- `shared/`: shared authentication, database, storage, model, and utility code.
+```text
+services/
+├── api/              # FastAPI routes + Lambda handler (Mangum)
+├── tagger/           # MegaDetector + SpeciesNet (Cloud Run / local)
+├── shared/           # Auth, repository, search, storage, tagger HTTP client
+├── tests/
+├── local_server.py   # Local development
+├── requirements.txt      # Lambda (SAM) — slim, no ML
+└── requirements-dev.txt  # Local API + tagger
+```
 
-Keep handlers small and put reusable logic in `shared/` when more than one function needs it.
+## Endpoints
+
+| Method | Path | Purpose |
+|--------|------|---------|
+| POST | `/uploads` | Upload images/videos (checksum dedup) |
+| POST | `/search/tags` | AND search with minimum tag counts |
+| POST | `/search/species` | Species present at least once |
+| GET | `/lookup/full-image?thumbnailUrl=` | Thumbnail URL → original URL |
+| POST | `/search/file` | Query by upload (not stored) |
+| POST | `/tags/bulk` | Bulk add/remove tags |
+| POST | `/files/delete` | Delete files + metadata |
+| POST | `/notifications/subscribe` | Email alert subscription |
+
+## Local development (one venv for API + tagger)
+
+```bash
+cd services
+python3.12 -m venv .venv          # course demo uses 3.12
+source .venv/bin/activate
+pip install -r requirements-dev.txt   # includes tagger deps via -r tagger/requirements.txt
+cp .env.example .env
+
+cd tagger && ./setup-models.sh && cd ..   # once: copy mdv5a.pt + model.pt
+```
+
+**Terminal 1 — tagger (port 8080):**
+
+```bash
+./run-tagger.sh
+```
+
+**Terminal 2 — main API (port 8000):**
+
+```bash
+# in services/.env:
+# TAGGER_URL=http://localhost:8080
+# AUTH_DISABLED=true
+./run-api.sh
+```
+
+Frontend:
+
+```env
+VITE_API_BASE_URL=http://localhost:8000
+```
+
+## Repository backends
+
+| `REPOSITORY_BACKEND` | Use case |
+|----------------------|----------|
+| `memory` (default) | Local dev; includes 2 demo records |
+| `firestore` | Production metadata on GCP |
+
+## Tagger (real model)
+
+Uses the same `services/.venv` as the main API. See `tagger/README.md`.
+
+```env
+TAGGER_URL=http://localhost:8080
+```
+
+Response example:
+
+```json
+{ "tags": { "Alectura_lathami": 1, "Vombatus_ursinus": 2 } }
+```
+
+If `TAGGER_URL` is unset, the main API uses mock tags.
+
+## AWS Lambda deployment
+
+Deploy `api.handler.handler` behind API Gateway HTTP API. Enable binary media types for multipart uploads. Attach a Cognito JWT authorizer or set `AUTH_DISABLED=false` and pass tokens from the UI.
+
+## Storage keys (S3)
+
+Objects use **checksum-based keys** (SHA-256), e.g. `originals/{checksum}.jpg`, `thumbnails/{checksum}.jpg`. Duplicate content reuses the same key and is skipped via DynamoDB `checksum` lookup before upload.
+
+## Thumbnails (images)
+
+On upload, originals go to `originals/`; thumbnails are resized (max edge 400px) and saved as JPEG under `thumbnails/`. Configure via `THUMBNAIL_MAX_EDGE` and `THUMBNAIL_JPEG_QUALITY`.
+
+## Next steps (after API)
+
+1. Point `TAGGER_URL` at Cloud Run
+2. Switch `REPOSITORY_BACKEND=firestore`
+3. Connect SNS via `SNS_TOPIC_ARN`

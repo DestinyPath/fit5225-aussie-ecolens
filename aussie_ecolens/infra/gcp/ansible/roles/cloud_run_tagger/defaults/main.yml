@@ -1,0 +1,3 @@
+---
+cloud_run_service_url: ""
+cloud_run_min_instances: 1

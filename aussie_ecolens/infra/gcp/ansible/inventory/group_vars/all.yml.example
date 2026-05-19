@@ -1,0 +1,32 @@
+---
+# Copy to all.yml and fill in your values:
+#   cp inventory/group_vars/all.yml.example inventory/group_vars/all.yml
+
+gcp_project_id: my-project-yuan-489904
+gcp_region: australia-southeast2
+
+# GCS bucket for mdv5a.pt + model.pt (must be globally unique)
+gcs_models_bucket: aussie-ecolens-models-2026
+
+# After: cd services/tagger && ./setup-models.sh
+local_models_dir: "{{ ansible_inventory_dir }}/../../../../services/tagger/models"
+
+artifact_registry_repo: aussie-ecolens
+cloud_run_service_name: aussie-ecolens-tagger
+image_name: tagger
+image_tag: latest
+
+# Cloud Run sizing (MegaDetector + species model on CPU)
+cloud_run_memory: 4Gi
+cloud_run_cpu: "2"
+cloud_run_timeout: 300
+cloud_run_concurrency: 1
+cloud_run_max_instances: 3
+cloud_run_min_instances: 1
+cloud_run_allow_unauthenticated: true
+
+# "0" = full MegaDetector + SpeciesNet (slow on CPU, first call ~40s).
+# "1" = species model only (~10–20s), better for AWS API Gateway 30s limit.
+skip_megadetector: "1"
+tagger_force_cpu: "1"
+model_mount_path: /models

@@ -1,0 +1,91 @@
+---
+# Deploy Aussie EcoLens tagger to Cloud Run with GCS-mounted models.
+#
+# Prereqs (once on your machine):
+#   pip install ansible
+#   ansible-galaxy collection install -r requirements.yml
+#   gcloud auth application-default login
+#   gcloud config set project YOUR_PROJECT_ID
+#
+# Config:
+#   cp inventory/group_vars/all.yml.example inventory/group_vars/all.yml
+#
+# Run from infra/gcp/ansible:
+#   ansible-playbook playbooks/deploy-tagger.yml
+
+- name: Deploy tagger (GCS models + Cloud Run)
+  hosts: localhost
+  gather_facts: false
+
+  vars:
+    repo_root: "{{ playbook_dir }}/../../../.."
+    tagger_source_dir: "{{ repo_root }}/services/tagger"
+    artifact_registry_host: "{{ gcp_region }}-docker.pkg.dev"
+    container_image: "{{ artifact_registry_host }}/{{ gcp_project_id }}/{{ artifact_registry_repo }}/{{ image_name }}:{{ image_tag }}"
+    cloud_run_sa_id: "{{ cloud_run_service_name }}-run"
+    cloud_run_sa_email: "{{ cloud_run_sa_id }}@{{ gcp_project_id }}.iam.gserviceaccount.com"
+
+  pre_tasks:
+    - name: Require group_vars/all.yml
+      ansible.builtin.stat:
+        path: "{{ playbook_dir }}/../inventory/group_vars/all.yml"
+      register: _group_vars
+
+    - name: Fail if all.yml is missing
+      ansible.builtin.fail:
+        msg: >-
+          Copy inventory/group_vars/all.yml.example to inventory/group_vars/all.yml
+          and set gcp_project_id, gcs_models_bucket, etc.
+      when: not _group_vars.stat.exists
+
+    - name: Resolve local model directory
+      tags: [gcs]
+      ansible.builtin.set_fact:
+        resolved_models_dir: >-
+          {{
+            local_models_dir
+            if (local_models_dir | default('') | length > 0)
+            else (tagger_source_dir + '/models')
+          }}
+
+    - name: Check MegaDetector weights exist locally
+      tags: [gcs]
+      ansible.builtin.stat:
+        path: "{{ resolved_models_dir }}/mdv5a.pt"
+      register: _md_weights
+
+    - name: Check species weights exist locally
+      tags: [gcs]
+      ansible.builtin.stat:
+        path: "{{ resolved_models_dir }}/model.pt"
+      register: _species_weights
+
+    - name: Fail if model files are missing
+      tags: [gcs]
+      ansible.builtin.fail:
+        msg: >-
+          Model files not found under {{ resolved_models_dir }}.
+          Run: cd services/tagger && ./setup-models.sh
+          Or set local_models_dir in inventory/group_vars/all.yml
+      when: not _md_weights.stat.exists or not _species_weights.stat.exists
+
+  roles:
+    - role: gcp_prereqs
+      tags: [prereqs, gcs, image, cloudrun]
+    - role: gcs_models
+      tags: [gcs]
+    - role: artifact_registry
+      tags: [registry, image, cloudrun]
+    - role: docker_image
+      tags: [image]
+    - role: cloud_run_tagger
+      tags: [cloudrun]
+
+  post_tasks:
+    - name: Show Cloud Run URL for AWS TaggerUrl
+      tags: [cloudrun]
+      ansible.builtin.debug:
+        msg:
+          - "Cloud Run URL: {{ cloud_run_service_url | default('(run: gcloud run services describe ' + cloud_run_service_name + ' --region=' + gcp_region + ' --format=value(status.url))') }}"
+          - "Set SAM parameter TaggerUrl={{ cloud_run_service_url | default('YOUR_URL') }} (no trailing slash)"
+          - "Then: ./infra/aws/deploy-api.sh"

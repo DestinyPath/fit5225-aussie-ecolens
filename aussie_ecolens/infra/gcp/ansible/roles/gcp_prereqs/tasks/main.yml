@@ -1,0 +1,14 @@
+---
+- name: Enable required GCP APIs
+  google.cloud.gcp_serviceusage_service:
+    project: "{{ gcp_project_id }}"
+    name: "{{ item }}"
+    state: present
+    auth_kind: application
+  loop:
+    - run.googleapis.com
+    - artifactregistry.googleapis.com
+    - cloudbuild.googleapis.com
+    - storage.googleapis.com
+    - iam.googleapis.com
+    - serviceusage.googleapis.com
