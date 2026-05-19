@@ -1,6 +1,10 @@
 # GCP — Tagger on Cloud Run (Ansible)
 
+Secondary cloud: ML inference only. Metadata and API stay on AWS.
+
 Deploy the ML tagger with **models on GCS** (volume mount) and a **slim Docker image** (no `.pt` files baked in).
+
+Parent overview: [../README.md](../README.md).
 
 ## Prerequisites
 
@@ -117,6 +121,23 @@ infra/gcp/ansible/
 ## Update models only
 
 Re-run the playbook; `gcp_storage_object` uploads changed files. Redeploy Cloud Run if you only change env vars.
+
+## Tagger 503 / slow responses
+
+Cloud Run returns **503** when the single instance is busy (`concurrency: 1`) or still loading models after idle.
+
+| Symptom | Fix |
+|---------|-----|
+| `503 Service Unavailable` on `/predict` | Wait 30s and retry; set `cloud_run_min_instances: 1` in `all.yml` and redeploy |
+| Upload fails after 30s | API Gateway limits Lambda to ~30s; use `skip_megadetector: "1"` or keep tagger warm with min instances |
+| First image very slow (~40s) | Normal with full MegaDetector on CPU; warm requests are faster |
+
+Redeploy tagger after changing `all.yml`:
+
+```bash
+cd infra/gcp/ansible
+ansible-playbook playbooks/deploy-tagger.yml --tags cloudrun
+```
 
 ## Troubleshooting
 

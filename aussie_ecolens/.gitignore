@@ -20,9 +20,12 @@ build/
 
 # Cloud / deployment output
 .serverless/
+.aws-sam/
 .terraform/
 *.tfstate
 *.tfstate.*
+infra/aws/.lambda-src/
+infra/aws/samconfig.toml
 
 # Local files
 .DS_Store

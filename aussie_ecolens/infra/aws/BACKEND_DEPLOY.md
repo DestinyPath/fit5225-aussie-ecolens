@@ -61,8 +61,23 @@ Use `AUTH_DISABLED=true` only for local `python local_server.py`.
 | CognitoAppClientId | `679c0i5eio6g65t6cib5eof5e9` |
 | MediaBucketName | `media-aussie-ecolens-237422644215-ap-southeast-2` |
 | FrontendOrigin | `https://d2oxs37g6f6g0h.cloudfront.net` |
-| RepositoryBackend | `memory` (switch to `firestore` after GCP setup) |
+| RepositoryBackend | `dynamodb` (or `firestore` after GCP metadata setup) |
 | TaggerUrl | empty (mock tags until Cloud Run is ready) |
+
+## Video upload vs local
+
+| Environment | Video tagging |
+|-------------|----------------|
+| **Local** (`TAGGER_URL` empty in `services/.env`) | Placeholder tags — fast, no Cloud Run |
+| **Lambda (default)** | Same: **skips** Cloud Run for video (`TAGGER_VIDEO_SYNC_IN_LAMBDA=false`) so uploads finish under API Gateway **~30s** |
+| **Lambda + real video ML** | Set `TAGGER_VIDEO_SYNC_IN_LAMBDA=true` in `template.yaml` and redeploy; requires warm Cloud Run + `skip_megadetector: "1"` |
+
+## Tagger 503 (images)
+
+1. Cloud Run may be cold or busy — wait 30s and retry once.
+2. Redeploy tagger with `cloud_run_min_instances: 1` and `skip_megadetector: "1"`.
+3. Redeploy API: `./infra/aws/deploy-api.sh`
+4. Temporary bypass: set `TaggerUrl=` empty in `samconfig.toml` (mock tags for images too).
 
 ## Later: GCP + SNS
 

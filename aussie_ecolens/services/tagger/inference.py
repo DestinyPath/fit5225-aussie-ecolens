@@ -207,6 +207,14 @@ def predict_image_bytes(content: bytes, file_name: str) -> TagCounts:
         tmp_path.unlink(missing_ok=True)
 
 
+def _classify_video_frame(frame_rgb: Image.Image) -> str:
+    """Species model on one frame (no MegaDetector) — fast enough for ~10 frames within API limits."""
+    ensure_models_loaded()
+    crop = frame_rgb.convert("RGB").resize((_SNIP_SIZE, _SNIP_SIZE), Image.BILINEAR)
+    species, _ = _classify_crop(crop)
+    return species
+
+
 def predict_video_bytes(content: bytes, file_name: str) -> TagCounts:
     suffix = Path(file_name).suffix or ".mp4"
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
@@ -216,30 +224,37 @@ def predict_video_bytes(content: bytes, file_name: str) -> TagCounts:
     try:
         import cv2
 
+        max_frames = int(os.getenv("MAX_VIDEO_FRAMES", "10"))
         counts: Counter[str] = Counter()
         capture = cv2.VideoCapture(str(video_path))
         fps = capture.get(cv2.CAP_PROP_FPS) or 1.0
         step = max(int(round(fps)), 1)
         frame_index = 0
+        sampled = 0
+
+        logger.info(
+            "Video %s: sampling up to %d frames at ~1 fps (step=%d)",
+            file_name,
+            max_frames,
+            step,
+        )
 
         while True:
             ok, frame = capture.read()
             if not ok:
                 break
             if frame_index % step == 0:
+                if sampled >= max_frames:
+                    break
+                sampled += 1
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as frame_tmp:
-                    Image.fromarray(rgb).save(frame_tmp.name, format="JPEG")
-                    frame_path = Path(frame_tmp.name)
-                try:
-                    frame_tags = predict_image_path(frame_path)
-                    for species, value in frame_tags.items():
-                        counts[species] += value
-                finally:
-                    frame_path.unlink(missing_ok=True)
+                species = _classify_video_frame(Image.fromarray(rgb))
+                counts[species] += 1
             frame_index += 1
 
         capture.release()
+        if not counts:
+            raise ValueError("No frames could be read from the video.")
         return dict(counts)
     finally:
         video_path.unlink(missing_ok=True)

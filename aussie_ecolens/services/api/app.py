@@ -22,8 +22,8 @@ from shared.config import get_settings
 from shared.models import NotificationSubscription, Observation
 from shared.repository import get_repository
 from shared.search import filter_by_species, filter_by_tag_counts
-from shared.storage import delete_objects_for_urls, sha256_checksum, upload_bytes
-from shared.tagger import infer_tags
+from shared.storage import delete_objects_for_urls, detect_file_type, sha256_checksum, upload_bytes
+from shared.tagger import TaggerError, infer_tags, mock_tags_for_upload
 
 app = FastAPI(title="Aussie EcoLens API", version="0.1.0")
 
@@ -90,24 +90,53 @@ async def upload_files(
             results.append(existing.to_api())
             continue
 
-        tags = await infer_tags(upload.filename or "upload.bin", content, upload.content_type)
-        original_url, thumbnail_url = await upload_bytes(
-            upload.filename or "upload.bin",
-            content,
-            upload.content_type,
-        )
-        file_type = "video" if (upload.content_type or "").startswith("video/") else "image"
+        file_name = upload.filename or "upload.bin"
+        content_type = upload.content_type
+        file_type = detect_file_type(file_name, content_type)
 
-        observation = Observation(
-            id=uuid4().hex,
-            file_name=upload.filename or "upload.bin",
-            file_type=file_type,
-            original_url=original_url,
-            thumbnail_url=thumbnail_url,
-            tags=tags,
-            checksum=checksum,
-        )
-        saved = repository.save(observation)
+        original_url: str | None = None
+        thumbnail_url: str | None = None
+        try:
+            if file_type == "video":
+                original_url, thumbnail_url, file_type = await upload_bytes(
+                    file_name,
+                    content,
+                    content_type,
+                    checksum,
+                )
+                try:
+                    tags = await infer_tags(file_name, content, content_type)
+                except TaggerError:
+                    tags = mock_tags_for_upload(file_name, content_type)
+            else:
+                try:
+                    tags = await infer_tags(file_name, content, content_type)
+                except TaggerError as exc:
+                    raise HTTPException(status_code=503, detail={"message": str(exc)}) from exc
+                original_url, thumbnail_url, file_type = await upload_bytes(
+                    file_name,
+                    content,
+                    content_type,
+                    checksum,
+                )
+            observation = Observation(
+                id=uuid4().hex,
+                file_name=file_name,
+                file_type=file_type,
+                original_url=original_url,
+                thumbnail_url=thumbnail_url,
+                tags=tags,
+                checksum=checksum,
+            )
+            saved = repository.save(observation)
+        except Exception:
+            if original_url:
+                delete_urls = [original_url]
+                if thumbnail_url:
+                    delete_urls.append(thumbnail_url)
+                delete_objects_for_urls(delete_urls)
+            raise
+
         results.append(saved.to_api())
 
     return results

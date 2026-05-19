@@ -56,12 +56,13 @@
       - "--timeout={{ cloud_run_timeout }}"
       - "--concurrency={{ cloud_run_concurrency }}"
       - "--max-instances={{ cloud_run_max_instances }}"
+      - "--min-instances={{ cloud_run_min_instances }}"
       - "--port=8080"
       - "--platform=managed"
       - "--add-volume=name=models,type=cloud-storage,bucket={{ gcs_models_bucket }},readonly=true"
       - "--add-volume-mount=volume=models,mount-path={{ model_mount_path }}"
       - >-
-        --set-env-vars=MODEL_DIR={{ model_mount_path }},TAGGER_FORCE_CPU={{ tagger_force_cpu }},SKIP_MEGADETECTOR={{ skip_megadetector }},MEGADETECTOR_MODEL_PATH={{ model_mount_path }}/mdv5a.pt,SPECIES_MODEL_PATH={{ model_mount_path }}/model.pt
+        --set-env-vars=MODEL_DIR={{ model_mount_path }},TAGGER_FORCE_CPU={{ tagger_force_cpu }},SKIP_MEGADETECTOR={{ skip_megadetector }},MAX_VIDEO_FRAMES=10,MEGADETECTOR_MODEL_PATH={{ model_mount_path }}/mdv5a.pt,SPECIES_MODEL_PATH={{ model_mount_path }}/model.pt
       - --quiet
   register: cloud_run_deploy
   changed_when: >-

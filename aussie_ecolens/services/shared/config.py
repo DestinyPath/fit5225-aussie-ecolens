@@ -25,12 +25,19 @@ class Settings:
         self.s3_original_prefix = os.getenv("S3_ORIGINAL_PREFIX", "originals/")
         self.s3_thumbnail_prefix = os.getenv("S3_THUMBNAIL_PREFIX", "thumbnails/")
         self.s3_public_base_url = os.getenv("S3_PUBLIC_BASE_URL", "").rstrip("/")
+        self.thumbnail_max_edge = int(os.getenv("THUMBNAIL_MAX_EDGE", "400"))
+        self.thumbnail_jpeg_quality = int(os.getenv("THUMBNAIL_JPEG_QUALITY", "85"))
 
         self.gcp_project_id = os.getenv("GCP_PROJECT_ID", "")
         self.firestore_collection = os.getenv("FIRESTORE_COLLECTION", "observations")
 
         self.tagger_url = os.getenv("TAGGER_URL", "").rstrip("/")
         self.tagger_timeout_seconds = int(os.getenv("TAGGER_TIMEOUT_SECONDS", "120"))
+        self.tagger_video_timeout_seconds = int(os.getenv("TAGGER_VIDEO_TIMEOUT_SECONDS", "12"))
+        self.tagger_video_fallback_mock = _bool("TAGGER_VIDEO_FALLBACK_MOCK", True)
+        # Production Lambda: skip slow Cloud Run video calls (same as local TAGGER_URL=).
+        self.tagger_video_sync_in_lambda = _bool("TAGGER_VIDEO_SYNC_IN_LAMBDA", False)
+        self.tagger_video_skip_cloud_sync = _bool("TAGGER_VIDEO_SKIP_CLOUD_SYNC", False)
 
         self.sns_topic_arn = os.getenv("SNS_TOPIC_ARN", "")
         self.repository_backend = os.getenv("REPOSITORY_BACKEND", "memory").lower()

@@ -20,6 +20,9 @@ export function App() {
     if (message) {
       setRedirectError(message);
     }
+    if (auth.isAuthenticated && /[?&]code=/.test(window.location.search)) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
   }, [auth.isAuthenticated, auth.error]);
 
   const signInError = useMemo(() => {

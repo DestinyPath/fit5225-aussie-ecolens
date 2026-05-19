@@ -16,8 +16,8 @@ aussie_ecolens/
 ## Main Responsibilities
 
 - `web/`: user interface for authentication, upload, search, tag editing, deletion, and viewing results.
-- `services/`: serverless backend functions for ingestion, thumbnails, tagging, query APIs, and admin APIs.
-- `infra/`: cloud resource definitions for AWS and the secondary cloud provider.
+- `services/`: FastAPI backend (`api/`), ML tagger (`tagger/`), shared libraries.
+- `infra/`: AWS SAM (API + DynamoDB) and GCP Ansible (Cloud Run tagger). See `infra/README.md`.
 - `docs/`: architecture diagram, reports, API documentation, demo script, and AI usage notes.
 - `data/`: small testing assets only. Do not commit large datasets or private files.
 

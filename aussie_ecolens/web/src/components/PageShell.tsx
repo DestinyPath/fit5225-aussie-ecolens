@@ -9,7 +9,6 @@ export function PageShell({ userLabel, onSignOut, children }: PageShellProps) {
     <div className="app-shell">
       <header className="topbar">
         <div>
-          <p className="eyebrow">FIT5225 Assignment 2</p>
           <h1>Aussie EcoLens</h1>
         </div>
         <div className="topbar-actions">

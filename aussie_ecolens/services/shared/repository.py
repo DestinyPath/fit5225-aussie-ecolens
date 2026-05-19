@@ -6,6 +6,7 @@ from typing import Iterable
 from uuid import uuid4
 
 from shared.config import get_settings
+from shared.media_urls import checksum_from_media_url, normalize_file_url
 from shared.models import NotificationSubscription, Observation, TagCounts
 
 
@@ -25,13 +26,40 @@ class ObservationRepository(ABC):
     @abstractmethod
     def save(self, observation: Observation) -> Observation: ...
 
-    @abstractmethod
-    def delete_by_urls(self, urls: Iterable[str]) -> int: ...
+    def resolve_by_file_url(self, url: str) -> Observation | None:
+        normalized = normalize_file_url(url)
+        if not normalized:
+            return None
+        observation = self.get_by_original_url(normalized)
+        if observation:
+            return observation
+        observation = self.get_by_thumbnail_url(normalized)
+        if observation:
+            return observation
+        checksum = checksum_from_media_url(normalized)
+        if checksum:
+            return self.get_by_checksum(checksum)
+        return None
+
+    def update_tags(self, urls: Iterable[str], tags: list[str], operation: int) -> int:
+        updated = 0
+        for url in urls:
+            observation = self.resolve_by_file_url(url)
+            if not observation:
+                continue
+            next_tags: TagCounts = dict(observation.tags)
+            for tag in tags:
+                if operation == 1:
+                    next_tags[tag] = next_tags.get(tag, 0) + 1
+                else:
+                    next_tags.pop(tag, None)
+            observation.tags = {k: v for k, v in next_tags.items() if v > 0}
+            self.save(observation)
+            updated += 1
+        return updated
 
     @abstractmethod
-    def update_tags(
-        self, urls: Iterable[str], tags: list[str], operation: int
-    ) -> int: ...
+    def delete_by_urls(self, urls: Iterable[str]) -> int: ...
 
     @abstractmethod
     def add_subscription(self, subscription: NotificationSubscription) -> None: ...
@@ -96,7 +124,7 @@ class MemoryRepository(ObservationRepository):
     def delete_by_urls(self, urls: Iterable[str]) -> int:
         deleted = 0
         for url in urls:
-            observation = self.get_by_original_url(url)
+            observation = self.resolve_by_file_url(url)
             if not observation:
                 continue
             self._observations.pop(observation.id, None)
@@ -106,23 +134,6 @@ class MemoryRepository(ObservationRepository):
                 self._thumbnail_index.pop(observation.thumbnail_url, None)
             deleted += 1
         return deleted
-
-    def update_tags(self, urls: Iterable[str], tags: list[str], operation: int) -> int:
-        updated = 0
-        for url in urls:
-            observation = self.get_by_original_url(url)
-            if not observation:
-                continue
-            next_tags: TagCounts = dict(observation.tags)
-            for tag in tags:
-                if operation == 1:
-                    next_tags[tag] = next_tags.get(tag, 0) + 1
-                else:
-                    next_tags.pop(tag, None)
-            observation.tags = {k: v for k, v in next_tags.items() if v > 0}
-            self.save(observation)
-            updated += 1
-        return updated
 
     def add_subscription(self, subscription: NotificationSubscription) -> None:
         self._subscriptions.append(subscription)
@@ -169,29 +180,12 @@ class FirestoreRepository(ObservationRepository):
     def delete_by_urls(self, urls: Iterable[str]) -> int:
         deleted = 0
         for url in urls:
-            observation = self.get_by_original_url(url)
+            observation = self.resolve_by_file_url(url)
             if not observation:
                 continue
             self._collection.document(observation.id).delete()
             deleted += 1
         return deleted
-
-    def update_tags(self, urls: Iterable[str], tags: list[str], operation: int) -> int:
-        updated = 0
-        for url in urls:
-            observation = self.get_by_original_url(url)
-            if not observation:
-                continue
-            next_tags: TagCounts = dict(observation.tags)
-            for tag in tags:
-                if operation == 1:
-                    next_tags[tag] = next_tags.get(tag, 0) + 1
-                else:
-                    next_tags.pop(tag, None)
-            observation.tags = {k: v for k, v in next_tags.items() if v > 0}
-            self.save(observation)
-            updated += 1
-        return updated
 
     def add_subscription(self, subscription: NotificationSubscription) -> None:
         doc_id = f"{subscription.email}:{','.join(sorted(subscription.tags))}"

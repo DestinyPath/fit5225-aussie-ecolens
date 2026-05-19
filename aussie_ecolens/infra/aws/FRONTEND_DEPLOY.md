@@ -11,10 +11,12 @@
 
 ## Cognito (app client `679c0i5eio6g65t6cib5eof5e9`)
 
-**Login pages** — callback / sign-out URLs:
+**Login pages** — callback / sign-out URLs (CloudFront / localhost only — **never** the API Gateway URL):
 
 - `https://d2oxs37g6f6g0h.cloudfront.net`
 - `http://localhost:5173`
+
+If Cognito redirects to `execute-api.../prod/uploads?code=...`, uploads will fail with CORS errors. Remove any API URL from callback URLs.
 
 Scopes: `openid`, `email`, `profile` (no client secret).
 

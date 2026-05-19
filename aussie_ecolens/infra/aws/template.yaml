@@ -31,7 +31,7 @@ Parameters:
 
 Globals:
   Function:
-    Timeout: 60
+    Timeout: 120
     MemorySize: 1024
     Runtime: python3.13
     Architectures:
@@ -42,8 +42,22 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: prod
-      # No API Gateway JWT authorizer — OPTIONS preflight has no Authorization header.
-      # CORS is handled in FastAPI (see services/api/app.py).
+      CorsConfiguration:
+        AllowCredentials: true
+        AllowHeaders:
+          - Authorization
+          - Content-Type
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+        AllowOrigins:
+          - !Ref FrontendOrigin
+          - http://localhost:5173
+        MaxAge: 86400
 
   ObservationsTable:
     Type: AWS::DynamoDB::Table
@@ -85,6 +99,9 @@ Resources:
           DYNAMODB_TABLE: !Ref ObservationsTable
           API_GATEWAY_BASE_PATH: /prod
           TAGGER_URL: !Ref TaggerUrl
+          TAGGER_VIDEO_TIMEOUT_SECONDS: "12"
+          TAGGER_VIDEO_FALLBACK_MOCK: "true"
+          TAGGER_VIDEO_SYNC_IN_LAMBDA: "false"
           FRONTEND_ORIGIN: !Ref FrontendOrigin
       Policies:
         - S3CrudPolicy:

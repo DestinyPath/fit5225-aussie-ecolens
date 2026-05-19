@@ -20,6 +20,13 @@ export class ApiError extends Error {
 
 async function parseResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
+    if (response.status === 413) {
+      throw new ApiError(
+        "File too large for upload. AWS Lambda allows about 6 MB per request (use a smaller or compressed file).",
+        413
+      );
+    }
+
     const fallback = `Request failed with status ${response.status}`;
     let message = fallback;
 
@@ -53,7 +60,12 @@ function createHeaders(token: string, json = true) {
 }
 
 function endpoint(path: string) {
-  return `${env.apiBaseUrl.replace(/\/$/, "")}${path}`;
+  const base = env.apiBaseUrl.trim().replace(/\/$/, "").split("?")[0].split("#")[0];
+  if (!base) {
+    throw new ApiError("VITE_API_BASE_URL is not configured.", 0);
+  }
+  const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  return `${base}${normalizedPath}`;
 }
 
 export async function uploadFiles(files: FileList | File[], token: string) {

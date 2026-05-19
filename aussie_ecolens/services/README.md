@@ -88,9 +88,16 @@ If `TAGGER_URL` is unset, the main API uses mock tags.
 
 Deploy `api.handler.handler` behind API Gateway HTTP API. Enable binary media types for multipart uploads. Attach a Cognito JWT authorizer or set `AUTH_DISABLED=false` and pass tokens from the UI.
 
+## Storage keys (S3)
+
+Objects use **checksum-based keys** (SHA-256), e.g. `originals/{checksum}.jpg`, `thumbnails/{checksum}.jpg`. Duplicate content reuses the same key and is skipped via DynamoDB `checksum` lookup before upload.
+
+## Thumbnails (images)
+
+On upload, originals go to `originals/`; thumbnails are resized (max edge 400px) and saved as JPEG under `thumbnails/`. Configure via `THUMBNAIL_MAX_EDGE` and `THUMBNAIL_JPEG_QUALITY`.
+
 ## Next steps (after API)
 
-1. Wire S3 upload + real thumbnail pipeline (`ingestion/`, `thumbnailer/`)
-2. Point `TAGGER_URL` at Cloud Run
-3. Switch `REPOSITORY_BACKEND=firestore`
-4. Connect SNS via `SNS_TOPIC_ARN`
+1. Point `TAGGER_URL` at Cloud Run
+2. Switch `REPOSITORY_BACKEND=firestore`
+3. Connect SNS via `SNS_TOPIC_ARN`

@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type DragEvent, type FormEvent, useState } from "react";
 import {
   deleteFiles,
   lookupFullImage,
@@ -12,6 +12,12 @@ import {
 import type { SearchResult, TagCounts } from "../api/types";
 import { ResultGrid } from "../components/ResultGrid";
 import { StatusMessage } from "../components/StatusMessage";
+import { prepareFilesForUpload } from "../utils/prepareUpload";
+import {
+  formatMegabytes,
+  IMAGE_COMPRESS_ABOVE_BYTES,
+  MAX_UPLOAD_BYTES
+} from "../utils/uploadLimits";
 
 interface DashboardPageProps {
   accessToken: string;
@@ -63,6 +69,13 @@ function parseList(input: string) {
     .filter(Boolean);
 }
 
+function selectedFileNames(files: FileList | null): string[] {
+  if (!files) {
+    return [];
+  }
+  return Array.from(files).map((file) => file.name);
+}
+
 export function DashboardPage({ accessToken }: DashboardPageProps) {
   const [results, setResults] = useState<SearchResult[]>([]);
   const [status, setStatus] = useState<Status>(null);
@@ -70,6 +83,7 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
   const [activeTool, setActiveTool] = useState<ActiveTool>("upload");
 
   const [uploadFilesInput, setUploadFilesInput] = useState<FileList | null>(null);
+  const [uploadDragActive, setUploadDragActive] = useState(false);
   const [tagQuery, setTagQuery] = useState('{"koala": 1}');
   const [speciesQuery, setSpeciesQuery] = useState("koala, wombat");
   const [thumbnailUrl, setThumbnailUrl] = useState("");
@@ -106,10 +120,69 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
       return;
     }
 
-    const response = await runAction("Uploading files...", () => uploadFiles(uploadFilesInput, accessToken));
-    if (response) {
+    if (/[?&]code=/.test(window.location.search)) {
+      setStatus({ type: "info", message: "Finishing sign-in… try upload again in a moment." });
+      return;
+    }
+
+    if (!accessToken) {
+      setStatus({ type: "error", message: "Not signed in. Please sign in again." });
+      return;
+    }
+
+    setIsBusy(true);
+    try {
+      const needsCompression = Array.from(uploadFilesInput).some(
+        (file) =>
+          file.size > MAX_UPLOAD_BYTES ||
+          file.size > IMAGE_COMPRESS_ABOVE_BYTES ||
+          /\.(mp4|mov|webm|avi|mkv|m4v)$/i.test(file.name)
+      );
+      if (needsCompression) {
+        setStatus({
+          type: "info",
+          message: "Preparing media (large images are compressed; videos trimmed to 30s)..."
+        });
+      }
+
+      const prepared = await prepareFilesForUpload(uploadFilesInput, MAX_UPLOAD_BYTES, (message) => {
+        setStatus({ type: "info", message });
+      });
+
+      setStatus({ type: "info", message: "Uploading files..." });
+      const response = await uploadFiles(prepared, accessToken);
       setResults(response);
-      setStatus({ type: "success", message: `Uploaded ${response.length} file result(s).` });
+      setStatus({
+        type: "success",
+        message: needsCompression
+          ? `Uploaded ${response.length} file result(s) after compression.`
+          : `Uploaded ${response.length} file result(s).`
+      });
+    } catch (error) {
+      setStatus({
+        type: "error",
+        message: error instanceof Error ? error.message : "Upload failed."
+      });
+    } finally {
+      setIsBusy(false);
+    }
+  }
+
+  function handleUploadDragOver(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    setUploadDragActive(true);
+  }
+
+  function handleUploadDragLeave(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    setUploadDragActive(false);
+  }
+
+  function handleUploadDrop(event: DragEvent<HTMLLabelElement>) {
+    event.preventDefault();
+    setUploadDragActive(false);
+    if (event.dataTransfer.files?.length) {
+      setUploadFilesInput(event.dataTransfer.files);
     }
   }
 
@@ -149,19 +222,22 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
     }
   }
 
+  async function lookupThumbnailUrl(url: string) {
+    const response = await runAction("Looking up original image...", () =>
+      lookupFullImage(url.trim(), accessToken)
+    );
+    if (response) {
+      window.open(response.originalUrl, "_blank", "noreferrer");
+    }
+  }
+
   async function handleThumbnailLookup(event: FormEvent) {
     event.preventDefault();
     if (!thumbnailUrl.trim()) {
       setStatus({ type: "error", message: "Please paste a thumbnail URL." });
       return;
     }
-
-    const response = await runAction("Looking up original image...", () =>
-      lookupFullImage(thumbnailUrl.trim(), accessToken)
-    );
-    if (response) {
-      window.open(response.originalUrl, "_blank", "noreferrer");
-    }
+    await lookupThumbnailUrl(thumbnailUrl);
   }
 
   async function handleQueryFileSearch(event: FormEvent) {
@@ -320,7 +396,12 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
               </div>
 
               <form className="form-card" onSubmit={handleUpload}>
-                <label className="file-drop">
+                <label
+                  className={uploadDragActive ? "file-drop file-drop-active" : "file-drop"}
+                  onDragOver={handleUploadDragOver}
+                  onDragLeave={handleUploadDragLeave}
+                  onDrop={handleUploadDrop}
+                >
                   <input
                     type="file"
                     accept="image/*,video/*"
@@ -328,7 +409,19 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
                     onChange={(event) => setUploadFilesInput(event.currentTarget.files)}
                   />
                   <span>Drag files here or click to browse</span>
-                  <small>{uploadFilesInput?.length ? `${uploadFilesInput.length} selected` : "JPG, PNG, MP4, MOV"}</small>
+                  {selectedFileNames(uploadFilesInput).length > 0 ? (
+                    <ul className="selected-file-list">
+                      {selectedFileNames(uploadFilesInput).map((name, index) => (
+                        <li key={`${name}-${index}`}>{name}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <small>
+                      Images over {formatMegabytes(IMAGE_COMPRESS_ABOVE_BYTES)} are auto-compressed
+                      (Lambda limit ~{formatMegabytes(MAX_UPLOAD_BYTES)} per upload). Videos trimmed
+                      to 30s.
+                    </small>
+                  )}
                 </label>
 
                 <button type="submit" disabled={isBusy}>
@@ -396,11 +489,14 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
                     Thumbnail URL
                     <input
                       type="url"
-                      placeholder="https://..."
+                      placeholder="https://.../thumbnails/abc123.jpg"
                       value={thumbnailUrl}
                       onChange={(event) => setThumbnailUrl(event.currentTarget.value)}
                     />
                   </label>
+                  <p className="muted form-hint">
+                    Use <strong>Copy thumbnail URL</strong> on a result card, paste here, then open the original.
+                  </p>
                   <button type="submit" disabled={isBusy}>
                     Open original image
                   </button>
@@ -414,7 +510,10 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
               <div className="section-heading">
                 <p className="eyebrow">Curate records</p>
                 <h2>Manage observations</h2>
-                <p>Paste one or more file URLs to update tags or remove records from the library.</p>
+                <p>
+                  Paste one or more <strong>original</strong> file URLs (from Open original), one per line.
+                  Thumbnail URLs also work for images.
+                </p>
               </div>
 
               <form className="form-card admin-form" onSubmit={handleTagUpdate}>
@@ -423,7 +522,7 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
                   <textarea
                     value={adminUrls}
                     onChange={(event) => setAdminUrls(event.currentTarget.value)}
-                    placeholder="One URL per line"
+                    placeholder="https://.../originals/{checksum}.mp4"
                     rows={4}
                   />
                 </label>

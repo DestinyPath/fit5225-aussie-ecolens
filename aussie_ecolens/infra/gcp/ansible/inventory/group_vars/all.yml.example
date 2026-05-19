@@ -22,9 +22,11 @@ cloud_run_cpu: "2"
 cloud_run_timeout: 300
 cloud_run_concurrency: 1
 cloud_run_max_instances: 3
+cloud_run_min_instances: 1
 cloud_run_allow_unauthenticated: true
 
-# Production: do not skip MegaDetector
-skip_megadetector: "0"
+# "0" = full MegaDetector + SpeciesNet (slow on CPU, first call ~40s).
+# "1" = species model only (~10–20s), better for AWS API Gateway 30s limit.
+skip_megadetector: "1"
 tagger_force_cpu: "1"
 model_mount_path: /models

@@ -101,17 +101,27 @@ class DynamoDBRepository(ObservationRepository):
                 ExclusiveStartKey=response["LastEvaluatedKey"],
             )
 
+    def _scan_for_attribute(self, attribute: str, value: str) -> Observation | None:
+        if not value:
+            return None
+        filter_expr = Attr(attribute).eq(value)
+        response = self._table.scan(FilterExpression=filter_expr)
+        while True:
+            items = response.get("Items", [])
+            if items:
+                return _from_item(items[0])
+            if "LastEvaluatedKey" not in response:
+                return None
+            response = self._table.scan(
+                FilterExpression=filter_expr,
+                ExclusiveStartKey=response["LastEvaluatedKey"],
+            )
+
     def get_by_original_url(self, original_url: str) -> Observation | None:
-        response = self._table.scan(FilterExpression=Attr("original_url").eq(original_url), Limit=1)
-        items = response.get("Items", [])
-        return _from_item(items[0]) if items else None
+        return self._scan_for_attribute("original_url", original_url.strip())
 
     def get_by_thumbnail_url(self, thumbnail_url: str) -> Observation | None:
-        response = self._table.scan(
-            FilterExpression=Attr("thumbnail_url").eq(thumbnail_url), Limit=1
-        )
-        items = response.get("Items", [])
-        return _from_item(items[0]) if items else None
+        return self._scan_for_attribute("thumbnail_url", thumbnail_url.strip())
 
     def save(self, observation: Observation) -> Observation:
         self._table.put_item(Item=_to_item(observation))
@@ -120,29 +130,12 @@ class DynamoDBRepository(ObservationRepository):
     def delete_by_urls(self, urls: Iterable[str]) -> int:
         deleted = 0
         for url in urls:
-            observation = self.get_by_original_url(url)
+            observation = self.resolve_by_file_url(url)
             if not observation:
                 continue
             self._table.delete_item(Key={"id": observation.id})
             deleted += 1
         return deleted
-
-    def update_tags(self, urls: Iterable[str], tags: list[str], operation: int) -> int:
-        updated = 0
-        for url in urls:
-            observation = self.get_by_original_url(url)
-            if not observation:
-                continue
-            next_tags: TagCounts = dict(observation.tags)
-            for tag in tags:
-                if operation == 1:
-                    next_tags[tag] = next_tags.get(tag, 0) + 1
-                else:
-                    next_tags.pop(tag, None)
-            observation.tags = {k: v for k, v in next_tags.items() if v > 0}
-            self.save(observation)
-            updated += 1
-        return updated
 
     def add_subscription(self, subscription: NotificationSubscription) -> None:
         self._subscriptions.append(subscription)
