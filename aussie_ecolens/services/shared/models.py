@@ -74,3 +74,7 @@ class Observation:
 class NotificationSubscription:
     email: str
     tags: list[str]
+    id: str = field(default_factory=lambda: uuid4().hex)
+    created_at: str = field(
+        default_factory=lambda: datetime.now(timezone.utc).isoformat()
+    )

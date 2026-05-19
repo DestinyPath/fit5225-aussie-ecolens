@@ -79,6 +79,23 @@ Resources:
           Projection:
             ProjectionType: ALL
 
+  SubscriptionsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: id
+          KeyType: HASH
+
+  NotificationsTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: Aussie EcoLens species alerts
+      TopicName: aussie-ecolens-species-alerts
+
   ApiFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -97,6 +114,8 @@ Resources:
           S3_PUBLIC_BASE_URL: !Ref MediaPublicBaseUrl
           REPOSITORY_BACKEND: !Ref RepositoryBackend
           DYNAMODB_TABLE: !Ref ObservationsTable
+          DYNAMODB_SUBSCRIPTIONS_TABLE: !Ref SubscriptionsTable
+          SNS_TOPIC_ARN: !Ref NotificationsTopic
           API_GATEWAY_BASE_PATH: /prod
           TAGGER_URL: !Ref TaggerUrl
           TAGGER_VIDEO_TIMEOUT_SECONDS: "12"
@@ -108,6 +127,15 @@ Resources:
             BucketName: !Ref MediaBucketName
         - DynamoDBCrudPolicy:
             TableName: !Ref ObservationsTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SubscriptionsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:Publish
+                - sns:Subscribe
+                - sns:SetSubscriptionAttributes
+              Resource: !Ref NotificationsTopic
       Events:
         ProxyApi:
           Type: HttpApi
@@ -128,5 +156,10 @@ Outputs:
   ApiUrl:
     Description: API Gateway base URL (set VITE_API_BASE_URL to this)
     Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod
+  NotificationsTopicArn:
+    Description: SNS topic for species email alerts
+    Value: !Ref NotificationsTopic
+  SubscriptionsTableName:
+    Value: !Ref SubscriptionsTable
   MediaBucketName:
     Value: !Ref MediaBucketName

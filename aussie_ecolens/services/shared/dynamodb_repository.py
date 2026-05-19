@@ -51,6 +51,24 @@ def _from_item(item: dict[str, Any]) -> Observation:
     )
 
 
+def _subscription_to_item(subscription: NotificationSubscription) -> dict[str, Any]:
+    return {
+        "id": subscription.id,
+        "email": subscription.email,
+        "tags": subscription.tags,
+        "created_at": subscription.created_at,
+    }
+
+
+def _subscription_from_item(item: dict[str, Any]) -> NotificationSubscription:
+    return NotificationSubscription(
+        id=item["id"],
+        email=item["email"],
+        tags=list(item.get("tags", [])),
+        created_at=item.get("created_at", ""),
+    )
+
+
 class DynamoDBRepository(ObservationRepository):
     def __init__(self) -> None:
         settings = get_settings()
@@ -58,7 +76,12 @@ class DynamoDBRepository(ObservationRepository):
         if not table_name:
             raise RuntimeError("DYNAMODB_TABLE is not configured.")
         self._table = boto3.resource("dynamodb").Table(table_name)
-        self._subscriptions: list[NotificationSubscription] = []
+        subscriptions_table = settings.dynamodb_subscriptions_table
+        self._subscriptions_table = (
+            boto3.resource("dynamodb").Table(subscriptions_table)
+            if subscriptions_table
+            else None
+        )
 
     def list_all(self) -> list[Observation]:
         items: list[Observation] = []
@@ -137,5 +160,24 @@ class DynamoDBRepository(ObservationRepository):
             deleted += 1
         return deleted
 
-    def add_subscription(self, subscription: NotificationSubscription) -> None:
-        self._subscriptions.append(subscription)
+    def add_subscription(self, subscription: NotificationSubscription) -> NotificationSubscription:
+        from shared.notifications import register_email_subscription
+
+        if self._subscriptions_table is None:
+            raise RuntimeError("DYNAMODB_SUBSCRIPTIONS_TABLE is not configured.")
+        self._subscriptions_table.put_item(Item=_subscription_to_item(subscription))
+        register_email_subscription(subscription.email, subscription.tags)
+        return subscription
+
+    def list_subscriptions(self) -> list[NotificationSubscription]:
+        if self._subscriptions_table is None:
+            return []
+        items: list[NotificationSubscription] = []
+        response = self._subscriptions_table.scan()
+        items.extend(_subscription_from_item(entry) for entry in response.get("Items", []))
+        while "LastEvaluatedKey" in response:
+            response = self._subscriptions_table.scan(
+                ExclusiveStartKey=response["LastEvaluatedKey"]
+            )
+            items.extend(_subscription_from_item(entry) for entry in response.get("Items", []))
+        return items

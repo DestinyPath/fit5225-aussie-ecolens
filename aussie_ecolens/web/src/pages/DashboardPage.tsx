@@ -562,7 +562,10 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
               <div className="section-heading">
                 <p className="eyebrow">Species watchlist</p>
                 <h2>Notification alerts</h2>
-                <p>Receive an email when new or updated observations include selected species tags.</p>
+                <p>
+                  Receive email when observations include your species tags. After subscribing, confirm the
+                  AWS SNS message in your inbox.
+                </p>
               </div>
 
               <form className="form-card" onSubmit={handleSubscribe}>

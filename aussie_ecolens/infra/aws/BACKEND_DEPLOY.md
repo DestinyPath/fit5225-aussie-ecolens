@@ -79,11 +79,31 @@ Use `AUTH_DISABLED=true` only for local `python local_server.py`.
 3. Redeploy API: `./infra/aws/deploy-api.sh`
 4. Temporary bypass: set `TaggerUrl=` empty in `samconfig.toml` (mock tags for images too).
 
-## Later: GCP + SNS
+## Species email alerts (SNS)
+
+SAM creates:
+
+- **SNS topic** `aussie-ecolens-species-alerts` → Lambda env `SNS_TOPIC_ARN`
+- **DynamoDB** `SubscriptionsTable` for email + watched tags
+
+After `./infra/aws/deploy-api.sh`, note the output **NotificationsTopicArn**.
+
+### User flow
+
+1. In the app: **Alerts** → email + species tags (e.g. `koala, wombat`) → **Create alert**
+2. User receives **AWS SNS confirmation email** → must click **Confirm subscription**
+3. When a new upload or tag update includes a matching species, SNS sends email (filter policy on `species`)
+
+### Test
+
+1. Subscribe with your real email and confirm SNS mail
+2. Upload or tag an observation that includes `koala` (or your chosen tag)
+3. Confirmed subscribers watching that species should receive an email
+
+## Later: GCP
 
 1. Deploy Cloud Run tagger → set `TaggerUrl` parameter, redeploy SAM.  
-2. Firestore → `RepositoryBackend=firestore` + GCP credentials in Lambda (Secrets Manager).  
-3. SNS topic → set `SNS_TOPIC_ARN` in Lambda env (extend template when ready).
+2. Firestore → `RepositoryBackend=firestore` + GCP credentials in Lambda (Secrets Manager).
 
 ## Delete stack
 

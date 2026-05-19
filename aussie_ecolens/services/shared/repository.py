@@ -62,7 +62,7 @@ class ObservationRepository(ABC):
     def delete_by_urls(self, urls: Iterable[str]) -> int: ...
 
     @abstractmethod
-    def add_subscription(self, subscription: NotificationSubscription) -> None: ...
+    def add_subscription(self, subscription: NotificationSubscription) -> NotificationSubscription: ...
 
 
 class MemoryRepository(ObservationRepository):
@@ -135,8 +135,12 @@ class MemoryRepository(ObservationRepository):
             deleted += 1
         return deleted
 
-    def add_subscription(self, subscription: NotificationSubscription) -> None:
+    def add_subscription(self, subscription: NotificationSubscription) -> NotificationSubscription:
+        from shared.notifications import register_email_subscription
+
         self._subscriptions.append(subscription)
+        register_email_subscription(subscription.email, subscription.tags)
+        return subscription
 
 
 class FirestoreRepository(ObservationRepository):
@@ -187,15 +191,19 @@ class FirestoreRepository(ObservationRepository):
             deleted += 1
         return deleted
 
-    def add_subscription(self, subscription: NotificationSubscription) -> None:
+    def add_subscription(self, subscription: NotificationSubscription) -> NotificationSubscription:
+        from shared.notifications import register_email_subscription
+
         doc_id = f"{subscription.email}:{','.join(sorted(subscription.tags))}"
         self._subscriptions.document(doc_id).set(
             {
                 "email": subscription.email,
                 "tags": subscription.tags,
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "created_at": subscription.created_at,
             }
         )
+        register_email_subscription(subscription.email, subscription.tags)
+        return subscription
 
 
 _repository: ObservationRepository | None = None

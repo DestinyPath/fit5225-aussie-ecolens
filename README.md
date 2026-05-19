@@ -184,4 +184,4 @@ If you use GenAI tools, keep a short note in `docs/` describing:
 
 
 
-我们用 AWS 作为主入口和认证平台，GCP 作为 AI tagging 和 metadata database 平台。所有用户请求先进 AWS API Gateway，通过 Cognito 验证后进入 Lambda。文件上传到 S3，上传后触发处理流程，AI tagging 由 GCP Cloud Run 完成，结果写入 Firestore，前端通过 AWS API 查询结果。
+我们用 AWS 作为主入口和认证平台（API Gateway、Cognito、Lambda、S3、DynamoDB、SNS），GCP 负责 AI tagging（Cloud Run）。所有用户请求经 API Gateway 与 Cognito 验证后进入 Lambda；文件上传到 S3，打标由 GCP Cloud Run 完成，元数据（标签、URL、checksum 等）写入 DynamoDB，物种邮件提醒经 SNS；前端通过 AWS API 查询结果。

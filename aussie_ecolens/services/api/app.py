@@ -23,6 +23,7 @@ from shared.models import NotificationSubscription, Observation
 from shared.repository import get_repository
 from shared.search import filter_by_species, filter_by_tag_counts
 from shared.storage import delete_objects_for_urls, detect_file_type, sha256_checksum, upload_bytes
+from shared.notifications import publish_species_alert, publish_tags_updated
 from shared.tagger import TaggerError, infer_tags, mock_tags_for_upload
 
 app = FastAPI(title="Aussie EcoLens API", version="0.1.0")
@@ -129,6 +130,7 @@ async def upload_files(
                 checksum=checksum,
             )
             saved = repository.save(observation)
+            publish_species_alert("New observation uploaded", saved)
         except Exception:
             if original_url:
                 delete_urls = [original_url]
@@ -189,6 +191,10 @@ async def bulk_update_tags(payload: BulkTagUpdateModel, _claims: dict = auth_dep
     updated = repository.update_tags(payload.urls, payload.tags, payload.operation)
     if updated == 0:
         raise HTTPException(status_code=404, detail={"message": "No matching files were found."})
+    for url in payload.urls:
+        observation = repository.resolve_by_file_url(url)
+        if observation:
+            publish_tags_updated(observation, payload.tags)
     return ApiMessageModel(message=f"Updated tags on {updated} file(s).")
 
 
@@ -223,23 +229,16 @@ async def subscribe_notifications(
     _claims: dict = auth_dependency,
 ):
     repository = get_repository()
-    repository.add_subscription(
-        NotificationSubscription(email=payload.email, tags=payload.tags)
-    )
-
-    settings_message = "Notification subscription saved."
-    from shared.config import get_settings
+    subscription = NotificationSubscription(email=payload.email, tags=payload.tags)
+    repository.add_subscription(subscription)
 
     settings = get_settings()
     if settings.sns_topic_arn:
-        import boto3
-
-        client = boto3.client("sns")
-        client.subscribe(
-            TopicArn=settings.sns_topic_arn,
-            Protocol="email",
-            Endpoint=payload.email,
+        message = (
+            "Subscription saved. Check your inbox for an AWS SNS confirmation email "
+            f"and confirm to receive alerts for: {', '.join(payload.tags)}."
         )
-        settings_message = "Notification subscription saved and SNS email confirmation sent."
+    else:
+        message = "Subscription saved (SNS_TOPIC_ARN not configured — alerts disabled)."
 
-    return ApiMessageModel(message=settings_message)
+    return ApiMessageModel(message=message)

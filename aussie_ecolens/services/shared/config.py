@@ -42,6 +42,7 @@ class Settings:
         self.sns_topic_arn = os.getenv("SNS_TOPIC_ARN", "")
         self.repository_backend = os.getenv("REPOSITORY_BACKEND", "memory").lower()
         self.dynamodb_table = os.getenv("DYNAMODB_TABLE", "")
+        self.dynamodb_subscriptions_table = os.getenv("DYNAMODB_SUBSCRIPTIONS_TABLE", "")
         self.api_gateway_base_path = os.getenv("API_GATEWAY_BASE_PATH", "")
         self.frontend_origin = os.getenv("FRONTEND_ORIGIN", "").rstrip("/")
 
