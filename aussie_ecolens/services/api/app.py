@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -22,7 +22,14 @@ from shared.config import get_settings
 from shared.models import NotificationSubscription, Observation
 from shared.repository import get_repository
 from shared.search import filter_by_species, filter_by_tag_counts
-from shared.storage import delete_objects_for_urls, detect_file_type, sha256_checksum, upload_bytes
+from shared.storage import (
+    build_object_urls,
+    delete_objects_for_urls,
+    detect_file_type,
+    sha256_checksum,
+    upload_bytes,
+    upload_to_incoming,
+)
 from shared.notifications import publish_species_alert, publish_tags_updated
 from shared.tagger import TaggerError, infer_tags, mock_tags_for_upload
 
@@ -71,6 +78,7 @@ async def health() -> dict[str, str]:
 
 @app.post("/uploads")
 async def upload_files(
+    response: Response,
     files: list[UploadFile] = File(...),
     _claims: dict = auth_dependency,
 ):
@@ -78,6 +86,10 @@ async def upload_files(
         raise HTTPException(status_code=400, detail={"message": "Please upload at least one file."})
 
     repository = get_repository()
+    settings = get_settings()
+    use_async_pipeline = bool(
+        settings.pipeline_async and settings.s3_bucket and settings.s3_public_base_url
+    )
     results: list[dict] = []
 
     for upload in files:
@@ -94,6 +106,36 @@ async def upload_files(
         file_name = upload.filename or "upload.bin"
         content_type = upload.content_type
         file_type = detect_file_type(file_name, content_type)
+        observation_id = uuid4().hex
+
+        if use_async_pipeline:
+            original_url, thumbnail_url, file_type = build_object_urls(
+                checksum, file_name, content_type
+            )
+            observation = Observation(
+                id=observation_id,
+                file_name=file_name,
+                file_type=file_type,
+                original_url=original_url,
+                thumbnail_url=thumbnail_url,
+                tags={},
+                checksum=checksum,
+                status="processing",
+            )
+            saved = repository.save(observation)
+            try:
+                upload_to_incoming(file_name, content, content_type, checksum, observation_id)
+            except Exception as exc:
+                saved.status = "failed"
+                repository.save(saved)
+                raise HTTPException(
+                    status_code=500,
+                    detail={"message": f"Failed to stage upload for processing: {exc}"},
+                ) from exc
+
+            response.status_code = 202
+            results.append(saved.to_api())
+            continue
 
         original_url: str | None = None
         thumbnail_url: str | None = None
@@ -121,13 +163,14 @@ async def upload_files(
                     checksum,
                 )
             observation = Observation(
-                id=uuid4().hex,
+                id=observation_id,
                 file_name=file_name,
                 file_type=file_type,
                 original_url=original_url,
                 thumbnail_url=thumbnail_url,
                 tags=tags,
                 checksum=checksum,
+                status="ready",
             )
             saved = repository.save(observation)
             publish_species_alert("New observation uploaded", saved)
@@ -142,6 +185,14 @@ async def upload_files(
         results.append(saved.to_api())
 
     return results
+
+
+@app.get("/observations/{observation_id}")
+async def get_observation(observation_id: str, _claims: dict = auth_dependency):
+    observation = get_repository().get_by_id(observation_id)
+    if not observation:
+        raise HTTPException(status_code=404, detail={"message": "Observation not found."})
+    return observation.to_api()
 
 
 @app.post("/search/tags")

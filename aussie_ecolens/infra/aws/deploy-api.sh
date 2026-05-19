@@ -17,11 +17,12 @@ if [[ ! -f samconfig.toml ]]; then
 fi
 
 LAMBDA_SRC="$AWS_DIR/.lambda-src"
-echo "Staging Lambda source (api + shared only) ..."
+echo "Staging Lambda source (api + shared + workers) ..."
 rm -rf "$LAMBDA_SRC"
 mkdir -p "$LAMBDA_SRC"
 rsync -a --delete "$ROOT_DIR/services/api/" "$LAMBDA_SRC/api/"
 rsync -a --delete "$ROOT_DIR/services/shared/" "$LAMBDA_SRC/shared/"
+rsync -a --delete "$ROOT_DIR/services/workers/" "$LAMBDA_SRC/workers/"
 cp "$ROOT_DIR/services/requirements.txt" "$LAMBDA_SRC/requirements.txt"
 
 echo "Building Lambda package ..."
@@ -38,6 +39,9 @@ fi
 
 echo "Deploying stack ..."
 sam deploy --no-confirm-changeset
+
+echo "Configuring S3 event pipeline ..."
+"$AWS_DIR/configure-s3-pipeline.sh"
 
 API_URL="$(aws cloudformation describe-stacks \
   --stack-name aussie-ecolens-api \

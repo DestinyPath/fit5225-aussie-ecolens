@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "react-oidc-context";
+import { buildCognitoLogoutUrl } from "./auth/cognitoLogout";
 import { env, getMissingConfigKeys } from "./config/env";
 import { PageShell } from "./components/PageShell";
 import { StatusMessage } from "./components/StatusMessage";
@@ -31,6 +32,17 @@ export function App() {
     }
     return redirectError;
   }, [auth.error, redirectError]);
+
+  async function handleSignOut() {
+    const logoutUri =
+      typeof window !== "undefined" ? window.location.origin : env.cognitoLogoutUri;
+    try {
+      await auth.removeUser();
+    } catch {
+      // Clear local session even if storage cleanup fails.
+    }
+    window.location.assign(buildCognitoLogoutUrl(logoutUri));
+  }
 
   if (auth.isLoading) {
     return (
@@ -80,7 +92,7 @@ export function App() {
     "Signed in";
 
   return (
-    <PageShell userLabel={userLabel} onSignOut={() => void auth.signoutRedirect()}>
+    <PageShell userLabel={userLabel} onSignOut={() => void handleSignOut()}>
       {missingConfig.length > 0 && (
         <StatusMessage type="error">Some platform settings are missing.</StatusMessage>
       )}

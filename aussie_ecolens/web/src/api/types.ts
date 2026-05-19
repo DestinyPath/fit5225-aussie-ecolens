@@ -9,6 +9,7 @@ export interface SearchResult {
   originalUrl: string;
   thumbnailUrl?: string;
   tags: TagCounts;
+  status?: "processing" | "ready" | "failed" | string;
   confidence?: number;
   createdAt?: string;
 }

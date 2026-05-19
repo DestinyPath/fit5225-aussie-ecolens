@@ -81,6 +81,14 @@ export async function uploadFiles(files: FileList | File[], token: string) {
   return parseResponse<SearchResult[]>(response);
 }
 
+export async function getObservation(id: string, token: string) {
+  const response = await fetch(endpoint(`/observations/${encodeURIComponent(id)}`), {
+    headers: createHeaders(token, false)
+  });
+
+  return parseResponse<SearchResult>(response);
+}
+
 export async function searchByTags(payload: SearchByTagsRequest, token: string) {
   const response = await fetch(endpoint("/search/tags"), {
     method: "POST",
