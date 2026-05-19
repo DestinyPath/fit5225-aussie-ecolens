@@ -42,26 +42,8 @@ Resources:
     Type: AWS::Serverless::HttpApi
     Properties:
       StageName: prod
-      CorsConfiguration:
-        AllowOrigins:
-          - !Ref FrontendOrigin
-          - http://localhost:5173
-        AllowHeaders:
-          - Authorization
-          - Content-Type
-        AllowMethods:
-          - GET
-          - POST
-          - OPTIONS
-      Auth:
-        DefaultAuthorizer: CognitoJwt
-        Authorizers:
-          CognitoJwt:
-            IdentitySource: $request.header.Authorization
-            JwtConfiguration:
-              issuer: !Sub https://cognito-idp.${AWS::Region}.amazonaws.com/${CognitoUserPoolId}
-              audience:
-                - !Ref CognitoAppClientId
+      # No API Gateway JWT authorizer — OPTIONS preflight has no Authorization header.
+      # CORS is handled in FastAPI (see services/api/app.py).
 
   ObservationsTable:
     Type: AWS::DynamoDB::Table
@@ -70,14 +52,23 @@ Resources:
       AttributeDefinitions:
         - AttributeName: id
           AttributeType: S
+        - AttributeName: checksum
+          AttributeType: S
       KeySchema:
         - AttributeName: id
           KeyType: HASH
+      GlobalSecondaryIndexes:
+        - IndexName: ChecksumIndex
+          KeySchema:
+            - AttributeName: checksum
+              KeyType: HASH
+          Projection:
+            ProjectionType: ALL
 
   ApiFunction:
     Type: AWS::Serverless::Function
     Properties:
-      CodeUri: ../../services/
+      CodeUri: .lambda-src/
       Handler: api.handler.handler
       Description: Aussie EcoLens REST API
       Environment:
@@ -94,6 +85,7 @@ Resources:
           DYNAMODB_TABLE: !Ref ObservationsTable
           API_GATEWAY_BASE_PATH: /prod
           TAGGER_URL: !Ref TaggerUrl
+          FRONTEND_ORIGIN: !Ref FrontendOrigin
       Policies:
         - S3CrudPolicy:
             BucketName: !Ref MediaBucketName
@@ -114,8 +106,6 @@ Resources:
             Method: ANY
     Metadata:
       BuildMethod: python3.13
-      BuildProperties:
-        RequirementsFile: requirements-lambda.txt
 
 Outputs:
   ApiUrl:

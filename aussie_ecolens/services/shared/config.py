@@ -14,11 +14,6 @@ def _bool(name: str, default: bool = False) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
-@lru_cache
-def get_settings() -> Settings:
-    return Settings()
-
-
 class Settings:
     def __init__(self) -> None:
         self.auth_disabled = _bool("AUTH_DISABLED", False)
@@ -41,6 +36,7 @@ class Settings:
         self.repository_backend = os.getenv("REPOSITORY_BACKEND", "memory").lower()
         self.dynamodb_table = os.getenv("DYNAMODB_TABLE", "")
         self.api_gateway_base_path = os.getenv("API_GATEWAY_BASE_PATH", "")
+        self.frontend_origin = os.getenv("FRONTEND_ORIGIN", "").rstrip("/")
 
     @property
     def cognito_issuer(self) -> str:
@@ -48,3 +44,8 @@ class Settings:
             f"https://cognito-idp.{self.cognito_region}.amazonaws.com/"
             f"{self.cognito_user_pool_id}"
         )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

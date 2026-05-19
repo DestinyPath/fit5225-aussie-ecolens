@@ -1,0 +1,32 @@
+---
+- name: Create GCS bucket for model weights
+  google.cloud.gcp_storage_bucket:
+    name: "{{ gcs_models_bucket }}"
+    project: "{{ gcp_project_id }}"
+    location: "{{ gcp_region }}"
+    storage_class: STANDARD
+    state: present
+    auth_kind: application
+
+# Large .pt files: gcloud is faster and avoids google-cloud-storage import issues in Ansible's Python.
+- name: Upload MegaDetector weights to GCS
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - storage
+      - cp
+      - "{{ resolved_models_dir }}/mdv5a.pt"
+      - "gs://{{ gcs_models_bucket }}/mdv5a.pt"
+  register: gcs_upload_md
+  changed_when: gcs_upload_md.rc == 0
+
+- name: Upload species model weights to GCS
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - storage
+      - cp
+      - "{{ resolved_models_dir }}/model.pt"
+      - "gs://{{ gcs_models_bucket }}/model.pt"
+  register: gcs_upload_species
+  changed_when: gcs_upload_species.rc == 0

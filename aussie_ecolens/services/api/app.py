@@ -18,6 +18,7 @@ from api.schemas import (
     TagCountsModel,
 )
 from shared.auth import auth_dependency, require_auth
+from shared.config import get_settings
 from shared.models import NotificationSubscription, Observation
 from shared.repository import get_repository
 from shared.search import filter_by_species, filter_by_tag_counts
@@ -26,9 +27,17 @@ from shared.tagger import infer_tags
 
 app = FastAPI(title="Aussie EcoLens API", version="0.1.0")
 
+def _cors_origins() -> list[str]:
+    origins = ["http://localhost:5173"]
+    frontend = get_settings().frontend_origin
+    if frontend and frontend not in origins:
+        origins.append(frontend)
+    return origins
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

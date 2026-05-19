@@ -4,7 +4,8 @@ from decimal import Decimal
 from typing import Any, Iterable
 
 import boto3
-from boto3.dynamodb.conditions import Attr
+from boto3.dynamodb.conditions import Attr, Key
+from botocore.exceptions import ClientError
 
 from shared.config import get_settings
 from shared.models import NotificationSubscription, Observation, TagCounts
@@ -69,9 +70,36 @@ class DynamoDBRepository(ObservationRepository):
         return items
 
     def get_by_checksum(self, checksum: str) -> Observation | None:
-        response = self._table.scan(FilterExpression=Attr("checksum").eq(checksum), Limit=1)
-        items = response.get("Items", [])
-        return _from_item(items[0]) if items else None
+        if not checksum:
+            return None
+        try:
+            response = self._table.query(
+                IndexName="ChecksumIndex",
+                KeyConditionExpression=Key("checksum").eq(checksum),
+                Limit=1,
+            )
+            items = response.get("Items", [])
+            return _from_item(items[0]) if items else None
+        except ClientError as exc:
+            code = exc.response.get("Error", {}).get("Code", "")
+            if code not in {"ValidationException", "ResourceNotFoundException"}:
+                raise
+        return self._find_by_checksum_scan(checksum)
+
+    def _find_by_checksum_scan(self, checksum: str) -> Observation | None:
+        # Scan Limit applies before filtering — must paginate until a match or end.
+        filter_expr = Attr("checksum").eq(checksum)
+        response = self._table.scan(FilterExpression=filter_expr)
+        while True:
+            items = response.get("Items", [])
+            if items:
+                return _from_item(items[0])
+            if "LastEvaluatedKey" not in response:
+                return None
+            response = self._table.scan(
+                FilterExpression=filter_expr,
+                ExclusiveStartKey=response["LastEvaluatedKey"],
+            )
 
     def get_by_original_url(self, original_url: str) -> Observation | None:
         response = self._table.scan(FilterExpression=Attr("original_url").eq(original_url), Limit=1)

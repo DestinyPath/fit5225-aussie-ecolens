@@ -16,7 +16,16 @@ if [[ ! -f samconfig.toml ]]; then
   cp samconfig.toml.example samconfig.toml
 fi
 
+LAMBDA_SRC="$AWS_DIR/.lambda-src"
+echo "Staging Lambda source (api + shared only) ..."
+rm -rf "$LAMBDA_SRC"
+mkdir -p "$LAMBDA_SRC"
+rsync -a --delete "$ROOT_DIR/services/api/" "$LAMBDA_SRC/api/"
+rsync -a --delete "$ROOT_DIR/services/shared/" "$LAMBDA_SRC/shared/"
+cp "$ROOT_DIR/services/requirements.txt" "$LAMBDA_SRC/requirements.txt"
+
 echo "Building Lambda package ..."
+rm -rf .aws-sam
 if command -v python3.13 >/dev/null 2>&1; then
   sam build
 elif command -v docker >/dev/null 2>&1; then
@@ -28,7 +37,7 @@ else
 fi
 
 echo "Deploying stack ..."
-sam deploy
+sam deploy --no-confirm-changeset
 
 API_URL="$(aws cloudformation describe-stacks \
   --stack-name aussie-ecolens-api \

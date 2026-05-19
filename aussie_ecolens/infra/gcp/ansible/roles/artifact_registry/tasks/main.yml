@@ -1,0 +1,41 @@
+---
+# google.cloud has no gcp_artifactregistry_repository module — use gcloud CLI.
+- name: Check whether Artifact Registry repository exists
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - artifacts
+      - repositories
+      - describe
+      - "{{ artifact_registry_repo }}"
+      - "--location={{ gcp_region }}"
+      - "--project={{ gcp_project_id }}"
+  register: artifact_registry_describe
+  failed_when: false
+  changed_when: false
+
+- name: Create Artifact Registry Docker repository
+  when: artifact_registry_describe.rc != 0
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - artifacts
+      - repositories
+      - create
+      - "{{ artifact_registry_repo }}"
+      - --repository-format=docker
+      - "--location={{ gcp_region }}"
+      - "--project={{ gcp_project_id }}"
+      - --description=Aussie EcoLens tagger images
+  register: artifact_registry_create
+  changed_when: artifact_registry_create.rc == 0
+
+- name: Configure Docker credential helper for Artifact Registry
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - auth
+      - configure-docker
+      - "{{ artifact_registry_host }}"
+      - --quiet
+  changed_when: false

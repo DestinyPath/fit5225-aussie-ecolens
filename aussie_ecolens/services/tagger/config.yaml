@@ -1,0 +1,3 @@
+# Overridden by environment variables (MODEL_DIR, LOWER_CONF, SNIP_SIZE, etc.)
+LOWER_CONF: 0.05
+SNIP_SIZE: 600

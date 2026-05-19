@@ -3,6 +3,9 @@
 .env.*
 !.env.example
 
+# Ansible secrets
+infra/gcp/ansible/inventory/group_vars/all.yml
+
 # Python
 __pycache__/
 *.py[cod]

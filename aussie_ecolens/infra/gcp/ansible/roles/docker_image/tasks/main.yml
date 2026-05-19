@@ -1,0 +1,45 @@
+---
+# Builds in GCP (linux/amd64) — no local Docker daemon required.
+- name: Read GCP project number for Cloud Build service account
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - projects
+      - describe
+      - "{{ gcp_project_id }}"
+      - --format=value(projectNumber)
+  register: gcp_project_number
+  changed_when: false
+
+- name: Grant Cloud Build permission to push images
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - artifacts
+      - repositories
+      - add-iam-policy-binding
+      - "{{ artifact_registry_repo }}"
+      - "--location={{ gcp_region }}"
+      - "--project={{ gcp_project_id }}"
+      - "--member=serviceAccount:{{ gcp_project_number.stdout | trim }}@cloudbuild.gserviceaccount.com"
+      - --role=roles/artifactregistry.writer
+      - --quiet
+  register: cloudbuild_registry_iam
+  changed_when: "'Updated IAM policy' in cloudbuild_registry_iam.stdout"
+  failed_when: >-
+    cloudbuild_registry_iam.rc != 0
+    and 'Updated IAM policy' not in (cloudbuild_registry_iam.stdout | default(''))
+
+- name: Build and push tagger container image (Cloud Build)
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - builds
+      - submit
+      - "{{ tagger_source_dir }}"
+      - "--tag={{ container_image }}"
+      - "--project={{ gcp_project_id }}"
+      - "--timeout=3600"
+      - --quiet
+  register: cloud_build_submit
+  changed_when: cloud_build_submit.rc == 0

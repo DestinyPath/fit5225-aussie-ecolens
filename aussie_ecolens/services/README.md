@@ -7,10 +7,12 @@ REST API for Aussie EcoLens. Matches the frontend contract in `web/src/api/clien
 ```text
 services/
 ├── api/              # FastAPI routes + Lambda handler (Mangum)
-├── shared/           # Auth, repository, search, storage, tagger client
+├── tagger/           # MegaDetector + SpeciesNet (Cloud Run / local)
+├── shared/           # Auth, repository, search, storage, tagger HTTP client
 ├── tests/
 ├── local_server.py   # Local development
-└── requirements.txt
+├── requirements.txt      # Lambda (SAM) — slim, no ML
+└── requirements-dev.txt  # Local API + tagger
 ```
 
 ## Endpoints
@@ -26,25 +28,38 @@ services/
 | POST | `/files/delete` | Delete files + metadata |
 | POST | `/notifications/subscribe` | Email alert subscription |
 
-## Local development
+## Local development (one venv for API + tagger)
 
 ```bash
 cd services
-python3 -m venv .venv
+python3.12 -m venv .venv          # course demo uses 3.12
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # includes tagger deps via -r tagger/requirements.txt
 cp .env.example .env
-export $(grep -v '^#' .env | xargs)   # or set AUTH_DISABLED=true manually
-python local_server.py
+
+cd tagger && ./setup-models.sh && cd ..   # once: copy mdv5a.pt + model.pt
 ```
 
-Point the frontend at the local API:
+**Terminal 1 — tagger (port 8080):**
+
+```bash
+./run-tagger.sh
+```
+
+**Terminal 2 — main API (port 8000):**
+
+```bash
+# in services/.env:
+# TAGGER_URL=http://localhost:8080
+# AUTH_DISABLED=true
+./run-api.sh
+```
+
+Frontend:
 
 ```env
 VITE_API_BASE_URL=http://localhost:8000
 ```
-
-With `AUTH_DISABLED=true`, the API accepts requests without a Cognito token (useful while wiring auth).
 
 ## Repository backends
 
@@ -53,15 +68,21 @@ With `AUTH_DISABLED=true`, the API accepts requests without a Cognito token (use
 | `memory` (default) | Local dev; includes 2 demo records |
 | `firestore` | Production metadata on GCP |
 
-## Tagger
+## Tagger (real model)
 
-Set `TAGGER_URL` to your GCP Cloud Run base URL. The API calls `POST {TAGGER_URL}/predict` with multipart file data and expects JSON like:
+Uses the same `services/.venv` as the main API. See `tagger/README.md`.
 
-```json
-{ "tags": { "koala": 2, "wombat": 1 } }
+```env
+TAGGER_URL=http://localhost:8080
 ```
 
-If unset, mock tags are generated so search/upload flows work offline.
+Response example:
+
+```json
+{ "tags": { "Alectura_lathami": 1, "Vombatus_ursinus": 2 } }
+```
+
+If `TAGGER_URL` is unset, the main API uses mock tags.
 
 ## AWS Lambda deployment
 

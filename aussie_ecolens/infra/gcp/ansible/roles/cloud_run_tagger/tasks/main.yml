@@ -1,0 +1,111 @@
+---
+- name: Check whether Cloud Run service account exists
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - iam
+      - service-accounts
+      - describe
+      - "{{ cloud_run_sa_email }}"
+      - "--project={{ gcp_project_id }}"
+  register: cloud_run_sa_describe
+  failed_when: false
+  changed_when: false
+
+- name: Create Cloud Run runtime service account
+  when: cloud_run_sa_describe.rc != 0
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - iam
+      - service-accounts
+      - create
+      - "{{ cloud_run_sa_id }}"
+      - "--project={{ gcp_project_id }}"
+      - "--display-name={{ cloud_run_service_name }} runtime"
+  register: cloud_run_sa_create
+  changed_when: cloud_run_sa_create.rc == 0
+
+- name: Grant model bucket read access to Cloud Run service account
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - storage
+      - buckets
+      - add-iam-policy-binding
+      - "gs://{{ gcs_models_bucket }}"
+      - "--member=serviceAccount:{{ cloud_run_sa_email }}"
+      - --role=roles/storage.objectViewer
+      - --quiet
+  register: cloud_run_bucket_iam
+  changed_when: "'Updated IAM policy' in (cloud_run_bucket_iam.stdout | default(''))"
+
+- name: Deploy Cloud Run service with GCS-mounted models
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - run
+      - deploy
+      - "{{ cloud_run_service_name }}"
+      - "--project={{ gcp_project_id }}"
+      - "--region={{ gcp_region }}"
+      - "--image={{ container_image }}"
+      - "--service-account={{ cloud_run_sa_email }}"
+      - "--memory={{ cloud_run_memory }}"
+      - "--cpu={{ cloud_run_cpu }}"
+      - "--timeout={{ cloud_run_timeout }}"
+      - "--concurrency={{ cloud_run_concurrency }}"
+      - "--max-instances={{ cloud_run_max_instances }}"
+      - "--port=8080"
+      - "--platform=managed"
+      - "--add-volume=name=models,type=cloud-storage,bucket={{ gcs_models_bucket }},readonly=true"
+      - "--add-volume-mount=volume=models,mount-path={{ model_mount_path }}"
+      - >-
+        --set-env-vars=MODEL_DIR={{ model_mount_path }},TAGGER_FORCE_CPU={{ tagger_force_cpu }},SKIP_MEGADETECTOR={{ skip_megadetector }},MEGADETECTOR_MODEL_PATH={{ model_mount_path }}/mdv5a.pt,SPECIES_MODEL_PATH={{ model_mount_path }}/model.pt
+      - --quiet
+  register: cloud_run_deploy
+  changed_when: >-
+    cloud_run_deploy.rc == 0 and (
+    'has been deployed' in cloud_run_deploy.stdout
+    or 'Done.' in cloud_run_deploy.stdout
+    or 'revision' in cloud_run_deploy.stdout
+    )
+
+- name: Allow public invoke (for AWS Lambda without GCP identity)
+  when: cloud_run_allow_unauthenticated | bool
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - run
+      - services
+      - add-iam-policy-binding
+      - "{{ cloud_run_service_name }}"
+      - "--project={{ gcp_project_id }}"
+      - "--region={{ gcp_region }}"
+      - "--member=allUsers"
+      - "--role=roles/run.invoker"
+      - --quiet
+  register: cloud_run_iam
+  changed_when: "'Updated IAM policy' in cloud_run_iam.stdout"
+
+- name: Read Cloud Run service URL
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - run
+      - services
+      - describe
+      - "{{ cloud_run_service_name }}"
+      - "--project={{ gcp_project_id }}"
+      - "--region={{ gcp_region }}"
+      - "--format=value(status.url)"
+  register: cloud_run_describe
+  changed_when: false
+
+- name: Save service URL for playbook output
+  ansible.builtin.set_fact:
+    cloud_run_service_url: "{{ cloud_run_describe.stdout | trim }}"
+
+- name: Print Cloud Run URL
+  ansible.builtin.debug:
+    msg: "TaggerUrl={{ cloud_run_service_url }} (paste into SAM parameter TaggerUrl)"
