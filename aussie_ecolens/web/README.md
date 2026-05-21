@@ -1,25 +1,94 @@
-# Web
+# Aussie EcoLens — Web Frontend
 
-Frontend UI for Aussie EcoLens.
+React + Vite UI for wildlife observation: media upload, search, tagging, and alerts. Authentication uses **embedded Cognito forms** on the same site theme (not Cognito Hosted UI redirect).
 
-Suggested responsibilities:
+## Features
 
-- Sign up, sign in, sign out, and route protection with AWS Cognito.
-- Upload images and videos.
-- Search by tags, species, and uploaded query file.
-- Display image thumbnails and video URLs.
-- Add or remove tags in bulk.
-- Delete uploaded files.
+- Sign up, sign in, sign out, and session protection with AWS Cognito
+- Upload images and videos
+- Search by tags, species, and uploaded query file
+- Display image thumbnails and video URLs
+- Add or remove tags in bulk
+- Delete uploaded files
 
-Suggested internal folders:
+## Authentication (custom UI)
 
-- `src/api/`: API client functions.
-- `src/auth/`: Cognito authentication helpers.
-- `src/components/`: reusable UI components.
-- `src/pages/`: page-level views.
-- `src/config/`: frontend environment and endpoint configuration.
+The app calls Cognito directly via `@aws-sdk/client-cognito-identity-provider` (`USER_PASSWORD_AUTH`). Users never leave the CloudFront origin for login or registration. Styling reuses the eco theme (`login-card`, green gradient buttons, glassmorphism) from `src/styles.css`.
 
-## Local Development
+### Sign up
+
+Collects **email**, **first name**, **last name**, and **password** (with confirm).
+
+Submitted attributes:
+
+| Field | Cognito attribute |
+|-------|-------------------|
+| Email | `email` (also used as `Username`) |
+| First name | `given_name` |
+| Last name | `family_name` |
+| Full name | `name` (`first + last`) |
+
+After sign-up, the user is sent to **Verify your email** (`ConfirmPage`) to enter the code from Cognito. Copy notes that the message may be in the spam/junk folder.
+
+### Sign in
+
+Email + password on `AuthPage`. If the pool returns `NEW_PASSWORD_REQUIRED` (e.g. temporary password from email), the same page shows **Set your new password** before entering the dashboard.
+
+### Forgot password
+
+From the sign-in view: **Forgot your password?** → `ForgotPasswordPage`
+
+1. Enter email → Cognito sends a reset code  
+2. Enter code + new password + confirm → return to sign in  
+
+### Signed-in account (Settings menu)
+
+The top bar shows the **display name** (first + last name from Cognito; falls back to email local-part). A **Settings** button opens a dropdown:
+
+| Menu item | Page / action |
+|-----------|----------------|
+| Edit profile | `EditProfilePage` — update `given_name` / `family_name` |
+| Change password | `ChangePasswordPage` — current + new password |
+| Sign out | Clears `sessionStorage` tokens |
+
+Click outside the menu or press `Esc` to close it.
+
+### Session storage
+
+After login, tokens and profile hints are stored in `sessionStorage`:
+
+- `accessToken`, `idToken`, `refreshToken` — API calls use `accessToken` as `Authorization: Bearer …`
+- `userEmail`, `userDisplayName`, `userGivenName`, `userFamilyName` — header label and profile forms
+
+### Auth-related source files
+
+```
+src/auth/
+  cognitoAuth.ts      # SignUp, SignIn, ConfirmSignUp, Forgot/ConfirmForgot, ChangePassword, Get/UpdateUser
+  AuthContext.tsx     # App-wide auth state
+  userProfile.ts      # Display name from IdToken / Cognito attributes
+
+src/pages/
+  AuthPage.tsx           # Sign in / sign up (toggle)
+  ConfirmPage.tsx        # Email verification code
+  ForgotPasswordPage.tsx # Reset password flow
+  EditProfilePage.tsx    # Edit first / last name
+  ChangePasswordPage.tsx # Change password while signed in
+
+src/components/
+  UserSettingsMenu.tsx   # Settings dropdown in top bar
+  PageShell.tsx          # Layout shell with title + settings
+```
+
+## Project layout
+
+- `src/api/` — API client (`Bearer` token on protected routes)
+- `src/auth/` — Cognito helpers and React context
+- `src/components/` — Reusable UI
+- `src/pages/` — Full-page views (auth + dashboard)
+- `src/config/` — Environment (`env.ts`)
+
+## Local development
 
 ```bash
 npm install
@@ -27,22 +96,45 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Fill `.env.local` with the Cognito User Pool OIDC and API Gateway values before testing login or backend actions.
+Fill `.env.local` before testing login or API calls.
 
-Required environment variables:
+### Required environment variables
 
-- `VITE_API_BASE_URL`
-- `VITE_COGNITO_AUTHORITY`
-- `VITE_COGNITO_CLIENT_ID`
-- `VITE_COGNITO_REDIRECT_URI`
-- `VITE_COGNITO_LOGOUT_URI`
+| Variable | Purpose |
+|----------|---------|
+| `VITE_API_BASE_URL` | API Gateway base URL |
+| `VITE_COGNITO_AUTHORITY` | Issuer URL, e.g. `https://cognito-idp.<region>.amazonaws.com/<poolId>` |
+| `VITE_COGNITO_CLIENT_ID` | User pool app client ID |
 
-For local development, add these URLs to your Cognito app client callback/sign-out settings:
+Optional: `VITE_COGNITO_REGION` (if omitted, parsed from `VITE_COGNITO_AUTHORITY`).
 
-- Allowed callback URL: `http://localhost:5173`
-- Allowed sign-out URL: `http://localhost:5173`
+Production values live in `.env.production` (used by `npm run build`).
 
-The current API client expects these protected endpoints:
+### Cognito app client (console)
+
+For this frontend to work:
+
+1. Enable **ALLOW_USER_PASSWORD_AUTH** on the app client  
+2. Allow **user sign-up** if registration is used  
+3. Attribute permissions: **Write** for `email`, `given_name`, `family_name` (and `name` if required)  
+4. Enable **email** verification and password recovery as required by your user pool  
+
+Do **not** rely on Hosted UI OAuth redirect for this app; callback URLs are not part of the sign-in flow.
+
+## Production deploy
+
+From the repo root:
+
+```bash
+chmod +x infra/aws/deploy-frontend.sh
+./infra/aws/deploy-frontend.sh
+```
+
+Builds with `.env.production`, syncs to S3, invalidates CloudFront. See `infra/aws/FRONTEND_DEPLOY.md` for bucket and distribution details.
+
+## API endpoints (authenticated)
+
+The client sends `Authorization: Bearer <accessToken>`:
 
 - `POST /uploads`
 - `POST /search/tags`
@@ -52,5 +144,3 @@ The current API client expects these protected endpoints:
 - `POST /tags/bulk`
 - `POST /files/delete`
 - `POST /notifications/subscribe`
-
-最后api设计完成 打包S3 + CloudFront 部署到AWS，前端先这样

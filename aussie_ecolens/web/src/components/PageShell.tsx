@@ -1,22 +1,19 @@
+import { UserSettingsMenu, type SettingsAction } from "./UserSettingsMenu";
+
 interface PageShellProps {
-  userLabel: string;
-  onSignOut: () => void;
+  displayName: string;
+  onSettingsAction: (action: SettingsAction) => void;
   children: React.ReactNode;
 }
 
-export function PageShell({ userLabel, onSignOut, children }: PageShellProps) {
+export function PageShell({ displayName, onSettingsAction, children }: PageShellProps) {
   return (
     <div className="app-shell">
       <header className="topbar">
         <div>
           <h1>Aussie EcoLens</h1>
         </div>
-        <div className="topbar-actions">
-          <span>{userLabel}</span>
-          <button className="secondary-button" type="button" onClick={onSignOut}>
-            Sign out
-          </button>
-        </div>
+        <UserSettingsMenu displayName={displayName} onAction={onSettingsAction} />
       </header>
       <main>{children}</main>
     </div>

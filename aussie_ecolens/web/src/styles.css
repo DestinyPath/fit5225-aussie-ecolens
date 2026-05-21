@@ -126,6 +126,83 @@ textarea {
   color: rgba(255, 255, 255, 0.76);
 }
 
+.user-settings {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.user-settings-name {
+  color: #ffffff;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.settings-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: auto;
+  margin: 0;
+  padding: 0.55rem 0.95rem;
+  color: #18462f;
+  background: #ecf8f1;
+  box-shadow: none;
+  font-size: 0.92rem;
+}
+
+.settings-trigger:hover:not(:disabled) {
+  transform: none;
+  background: #dff3e8;
+  box-shadow: none;
+}
+
+.settings-trigger-icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.settings-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 200px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  padding: 0.35rem;
+  background: rgba(8, 22, 16, 0.96);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(16px);
+}
+
+.settings-menu button {
+  width: 100%;
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  border-radius: 12px;
+  color: rgba(255, 255, 255, 0.92);
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.settings-menu button:hover:not(:disabled) {
+  transform: none;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+.settings-menu-danger {
+  color: #ffb4b4 !important;
+}
+
 .secondary-button {
   color: #18462f;
   background: #ecf8f1;
@@ -178,6 +255,59 @@ textarea {
 .login-card button {
   width: 100%;
   margin-top: 1rem;
+}
+
+.auth-form-stack {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1rem;
+}
+
+.auth-form-stack label {
+  display: grid;
+  gap: 0.4rem;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.auth-form-stack button[type="submit"] {
+  margin-top: 0.35rem;
+}
+
+.text-link-button {
+  width: 100%;
+  margin-top: 0.75rem;
+  color: rgba(255, 255, 255, 0.9);
+  background: transparent;
+  box-shadow: none;
+  font-weight: 700;
+}
+
+.text-link-button:hover:not(:disabled) {
+  transform: none;
+  text-decoration: underline;
+  box-shadow: none;
+}
+
+.login-card .status {
+  margin-top: 1rem;
+}
+
+.auth-form-stack--light label {
+  color: #14231d;
+}
+
+.form-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+}
+
+.form-actions-row button {
+  width: auto;
+  margin-top: 0;
 }
 
 .brand-mark {
@@ -664,10 +794,21 @@ textarea {
       #f6fbf8;
   }
 
-  .topbar,
-  .topbar-actions {
+  .topbar {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .user-settings {
+    align-self: stretch;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .settings-menu {
+    left: 0;
+    right: 0;
+    width: 100%;
   }
 
   .product-hero,
