@@ -1,6 +1,7 @@
-import { type DragEvent, type FormEvent, useState } from "react";
+import { type DragEvent, type FormEvent, useRef, useState } from "react";
 import {
   deleteFiles,
+  getObservation,
   lookupFullImage,
   searchBySpecies,
   searchByTags,
@@ -29,6 +30,17 @@ type Status = {
 } | null;
 
 type ActiveTool = "upload" | "search" | "manage" | "alerts";
+
+const POLL_INTERVAL_MS = 4000;
+const POLL_TIMEOUT_MS = 180000;
+
+function delay(ms: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function isProcessingResult(result: SearchResult) {
+  return result.status === "processing";
+}
 
 function parseTagCounts(input: string): TagCounts {
   const value = input.trim();
@@ -81,6 +93,7 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
   const [status, setStatus] = useState<Status>(null);
   const [isBusy, setIsBusy] = useState(false);
   const [activeTool, setActiveTool] = useState<ActiveTool>("upload");
+  const pollRun = useRef(0);
 
   const [uploadFilesInput, setUploadFilesInput] = useState<FileList | null>(null);
   const [uploadDragActive, setUploadDragActive] = useState(false);
@@ -95,6 +108,7 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
   const [notificationTags, setNotificationTags] = useState("");
 
   async function runAction<T>(message: string, action: () => Promise<T>) {
+    pollRun.current += 1;
     setIsBusy(true);
     setStatus({ type: "info", message });
 
@@ -110,6 +124,51 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
       return null;
     } finally {
       setIsBusy(false);
+    }
+  }
+
+  async function pollProcessingResults(initialResults: SearchResult[]) {
+    const runId = (pollRun.current += 1);
+    let latest = initialResults;
+    const deadline = Date.now() + POLL_TIMEOUT_MS;
+
+    while (Date.now() < deadline && latest.some(isProcessingResult)) {
+      await delay(POLL_INTERVAL_MS);
+      if (runId !== pollRun.current) {
+        return;
+      }
+
+      latest = await Promise.all(
+        latest.map(async (result) => {
+          if (!isProcessingResult(result) || !result.id) {
+            return result;
+          }
+          try {
+            return await getObservation(result.id, accessToken);
+          } catch {
+            return result;
+          }
+        })
+      );
+
+      if (runId !== pollRun.current) {
+        return;
+      }
+      setResults(latest);
+    }
+
+    if (runId !== pollRun.current) {
+      return;
+    }
+
+    const processing = latest.filter(isProcessingResult).length;
+    const failed = latest.filter((result) => result.status === "failed").length;
+    if (processing > 0) {
+      setStatus({ type: "info", message: `${processing} upload(s) are still processing.` });
+    } else if (failed > 0) {
+      setStatus({ type: "error", message: `${failed} upload(s) failed during processing.` });
+    } else {
+      setStatus({ type: "success", message: "Processing complete." });
     }
   }
 
@@ -130,6 +189,7 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
       return;
     }
 
+    pollRun.current += 1;
     setIsBusy(true);
     try {
       const needsCompression = Array.from(uploadFilesInput).some(
@@ -152,12 +212,21 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
       setStatus({ type: "info", message: "Uploading files..." });
       const response = await uploadFiles(prepared, accessToken);
       setResults(response);
-      setStatus({
-        type: "success",
-        message: needsCompression
-          ? `Uploaded ${response.length} file result(s) after compression.`
-          : `Uploaded ${response.length} file result(s).`
-      });
+      const processing = response.filter(isProcessingResult).length;
+      if (processing > 0) {
+        setStatus({
+          type: "info",
+          message: `Uploaded ${response.length} file result(s); ${processing} processing in the background.`
+        });
+        void pollProcessingResults(response);
+      } else {
+        setStatus({
+          type: "success",
+          message: needsCompression
+            ? `Uploaded ${response.length} file result(s) after compression.`
+            : `Uploaded ${response.length} file result(s).`
+        });
+      }
     } catch (error) {
       setStatus({
         type: "error",
@@ -202,6 +271,7 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
 
     const response = await runAction("Searching by tag counts...", () => searchByTags({ tags }, accessToken));
     if (response) {
+      pollRun.current += 1;
       setResults(response);
       setStatus({ type: "success", message: `Found ${response.length} matching result(s).` });
     }
@@ -217,6 +287,7 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
 
     const response = await runAction("Searching by species...", () => searchBySpecies({ species }, accessToken));
     if (response) {
+      pollRun.current += 1;
       setResults(response);
       setStatus({ type: "success", message: `Found ${response.length} matching result(s).` });
     }
@@ -249,6 +320,7 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
 
     const response = await runAction("Detecting query file tags...", () => searchByUploadedFile(queryFile, accessToken));
     if (response) {
+      pollRun.current += 1;
       setResults(response);
       setStatus({ type: "success", message: `Found ${response.length} matching result(s).` });
     }
@@ -282,6 +354,7 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
 
     const response = await runAction("Deleting files...", () => deleteFiles({ urls }, accessToken));
     if (response) {
+      pollRun.current += 1;
       setResults((current) => current.filter((result) => !urls.includes(result.originalUrl)));
       setStatus({ type: "success", message: response.message || "Files deleted." });
     }

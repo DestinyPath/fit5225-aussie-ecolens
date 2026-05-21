@@ -28,6 +28,7 @@ def _to_item(observation: Observation) -> dict[str, Any]:
         "original_url": observation.original_url,
         "checksum": observation.checksum,
         "tags": _tags_to_dynamo(observation.tags),
+        "status": observation.status,
         "created_at": observation.created_at,
     }
     if observation.thumbnail_url:
@@ -46,6 +47,7 @@ def _from_item(item: dict[str, Any]) -> Observation:
         thumbnail_url=item.get("thumbnail_url"),
         tags=_tags_from_dynamo(item.get("tags", {})),
         checksum=item.get("checksum", ""),
+        status=item.get("status", "ready"),
         confidence=float(item["confidence"]) if "confidence" in item else None,
         created_at=item.get("created_at", ""),
     )
@@ -91,6 +93,13 @@ class DynamoDBRepository(ObservationRepository):
             response = self._table.scan(ExclusiveStartKey=response["LastEvaluatedKey"])
             items.extend(_from_item(entry) for entry in response.get("Items", []))
         return items
+
+    def get_by_id(self, observation_id: str) -> Observation | None:
+        if not observation_id:
+            return None
+        response = self._table.get_item(Key={"id": observation_id})
+        item = response.get("Item")
+        return _from_item(item) if item else None
 
     def get_by_checksum(self, checksum: str) -> Observation | None:
         if not checksum:

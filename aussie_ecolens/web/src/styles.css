@@ -126,6 +126,83 @@ textarea {
   color: rgba(255, 255, 255, 0.76);
 }
 
+.user-settings {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.user-settings-name {
+  color: #ffffff;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.settings-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: auto;
+  margin: 0;
+  padding: 0.55rem 0.95rem;
+  color: #18462f;
+  background: #ecf8f1;
+  box-shadow: none;
+  font-size: 0.92rem;
+}
+
+.settings-trigger:hover:not(:disabled) {
+  transform: none;
+  background: #dff3e8;
+  box-shadow: none;
+}
+
+.settings-trigger-icon {
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.settings-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 20;
+  display: grid;
+  min-width: 200px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  padding: 0.35rem;
+  background: rgba(8, 22, 16, 0.96);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(16px);
+}
+
+.settings-menu button {
+  width: 100%;
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  border-radius: 12px;
+  color: rgba(255, 255, 255, 0.92);
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.92rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.settings-menu button:hover:not(:disabled) {
+  transform: none;
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow: none;
+}
+
+.settings-menu-danger {
+  color: #ffb4b4 !important;
+}
+
 .secondary-button {
   color: #18462f;
   background: #ecf8f1;
@@ -178,6 +255,59 @@ textarea {
 .login-card button {
   width: 100%;
   margin-top: 1rem;
+}
+
+.auth-form-stack {
+  display: grid;
+  gap: 0.85rem;
+  margin-top: 1rem;
+}
+
+.auth-form-stack label {
+  display: grid;
+  gap: 0.4rem;
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.auth-form-stack button[type="submit"] {
+  margin-top: 0.35rem;
+}
+
+.text-link-button {
+  width: 100%;
+  margin-top: 0.75rem;
+  color: rgba(255, 255, 255, 0.9);
+  background: transparent;
+  box-shadow: none;
+  font-weight: 700;
+}
+
+.text-link-button:hover:not(:disabled) {
+  transform: none;
+  text-decoration: underline;
+  box-shadow: none;
+}
+
+.login-card .status {
+  margin-top: 1rem;
+}
+
+.auth-form-stack--light label {
+  color: #14231d;
+}
+
+.form-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+}
+
+.form-actions-row button {
+  width: auto;
+  margin-top: 0;
 }
 
 .brand-mark {
@@ -505,7 +635,8 @@ textarea {
 }
 
 .result-card img,
-.video-placeholder {
+.video-placeholder,
+.processing-placeholder {
   width: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
@@ -514,17 +645,26 @@ textarea {
     #d7eadf;
 }
 
-.video-placeholder {
+.video-placeholder,
+.processing-placeholder {
   display: grid;
   place-items: center;
   padding: 1rem;
   text-align: center;
 }
 
-.video-placeholder span {
+.video-placeholder span,
+.processing-placeholder span {
   display: block;
   font-size: 1.5rem;
   font-weight: 950;
+}
+
+.processing-placeholder {
+  color: #1f5268;
+  background:
+    linear-gradient(135deg, rgba(47, 155, 100, 0.12), rgba(76, 144, 222, 0.18)),
+    #e7f4f8;
 }
 
 .result-card-body {
@@ -588,6 +728,32 @@ textarea {
   background: #1f8a57;
 }
 
+.tag-empty,
+.status-pill {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  border-radius: 999px;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.83rem;
+  font-weight: 850;
+}
+
+.tag-empty {
+  color: #65776c;
+  background: #f0f5f2;
+}
+
+.status-pill-processing {
+  color: #1f5268;
+  background: #dff0f6;
+}
+
+.status-pill-failed {
+  color: #8f2727;
+  background: #fde3e3;
+}
+
 .empty-state {
   display: grid;
   min-height: 360px;
@@ -628,10 +794,21 @@ textarea {
       #f6fbf8;
   }
 
-  .topbar,
-  .topbar-actions {
+  .topbar {
     align-items: flex-start;
     flex-direction: column;
+  }
+
+  .user-settings {
+    align-self: stretch;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .settings-menu {
+    left: 0;
+    right: 0;
+    width: 100%;
   }
 
   .product-hero,

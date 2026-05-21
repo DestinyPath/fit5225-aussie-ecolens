@@ -109,9 +109,11 @@ Resources:
           COGNITO_USER_POOL_ID: !Ref CognitoUserPoolId
           COGNITO_APP_CLIENT_ID: !Ref CognitoAppClientId
           S3_BUCKET_NAME: !Ref MediaBucketName
+          S3_INCOMING_PREFIX: incoming/
           S3_ORIGINAL_PREFIX: originals/
           S3_THUMBNAIL_PREFIX: thumbnails/
           S3_PUBLIC_BASE_URL: !Ref MediaPublicBaseUrl
+          PIPELINE_ASYNC: "true"
           REPOSITORY_BACKEND: !Ref RepositoryBackend
           DYNAMODB_TABLE: !Ref ObservationsTable
           DYNAMODB_SUBSCRIPTIONS_TABLE: !Ref SubscriptionsTable
@@ -152,10 +154,74 @@ Resources:
     Metadata:
       BuildMethod: python3.13
 
+  ThumbnailFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .lambda-src/
+      Handler: workers.thumbnail_handler.handler
+      Description: Aussie EcoLens S3 incoming media processor
+      Environment:
+        Variables:
+          S3_BUCKET_NAME: !Ref MediaBucketName
+          S3_INCOMING_PREFIX: incoming/
+          S3_ORIGINAL_PREFIX: originals/
+          S3_THUMBNAIL_PREFIX: thumbnails/
+          S3_PUBLIC_BASE_URL: !Ref MediaPublicBaseUrl
+          REPOSITORY_BACKEND: !Ref RepositoryBackend
+          DYNAMODB_TABLE: !Ref ObservationsTable
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref MediaBucketName
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ObservationsTable
+    Metadata:
+      BuildMethod: python3.13
+
+  TaggerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .lambda-src/
+      Handler: workers.tagger_handler.handler
+      Description: Aussie EcoLens S3 original media tagger
+      Timeout: 300
+      Environment:
+        Variables:
+          S3_BUCKET_NAME: !Ref MediaBucketName
+          S3_INCOMING_PREFIX: incoming/
+          S3_ORIGINAL_PREFIX: originals/
+          S3_THUMBNAIL_PREFIX: thumbnails/
+          S3_PUBLIC_BASE_URL: !Ref MediaPublicBaseUrl
+          REPOSITORY_BACKEND: !Ref RepositoryBackend
+          DYNAMODB_TABLE: !Ref ObservationsTable
+          SNS_TOPIC_ARN: !Ref NotificationsTopic
+          TAGGER_URL: !Ref TaggerUrl
+          TAGGER_TIMEOUT_SECONDS: "240"
+          TAGGER_VIDEO_TIMEOUT_SECONDS: "240"
+          TAGGER_VIDEO_FALLBACK_MOCK: "true"
+          TAGGER_VIDEO_SYNC_IN_LAMBDA: "true"
+      Policies:
+        - S3CrudPolicy:
+            BucketName: !Ref MediaBucketName
+        - DynamoDBCrudPolicy:
+            TableName: !Ref ObservationsTable
+        - Statement:
+            - Effect: Allow
+              Action:
+                - sns:Publish
+              Resource: !Ref NotificationsTopic
+    Metadata:
+      BuildMethod: python3.13
+
 Outputs:
   ApiUrl:
     Description: API Gateway base URL (set VITE_API_BASE_URL to this)
     Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/prod
+  ThumbnailFunctionArn:
+    Description: Lambda ARN for incoming/ S3 events
+    Value: !GetAtt ThumbnailFunction.Arn
+  TaggerFunctionArn:
+    Description: Lambda ARN for originals/ S3 events
+    Value: !GetAtt TaggerFunction.Arn
   NotificationsTopicArn:
     Description: SNS topic for species email alerts
     Value: !Ref NotificationsTopic

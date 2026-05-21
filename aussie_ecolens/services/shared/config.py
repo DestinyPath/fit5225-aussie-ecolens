@@ -22,11 +22,13 @@ class Settings:
         self.cognito_app_client_id = os.getenv("COGNITO_APP_CLIENT_ID", "")
 
         self.s3_bucket = os.getenv("S3_BUCKET_NAME", "")
+        self.s3_incoming_prefix = os.getenv("S3_INCOMING_PREFIX", "incoming/")
         self.s3_original_prefix = os.getenv("S3_ORIGINAL_PREFIX", "originals/")
         self.s3_thumbnail_prefix = os.getenv("S3_THUMBNAIL_PREFIX", "thumbnails/")
         self.s3_public_base_url = os.getenv("S3_PUBLIC_BASE_URL", "").rstrip("/")
         self.thumbnail_max_edge = int(os.getenv("THUMBNAIL_MAX_EDGE", "400"))
         self.thumbnail_jpeg_quality = int(os.getenv("THUMBNAIL_JPEG_QUALITY", "85"))
+        self.pipeline_async = _bool("PIPELINE_ASYNC", False)
 
         self.gcp_project_id = os.getenv("GCP_PROJECT_ID", "")
         self.firestore_collection = os.getenv("FIRESTORE_COLLECTION", "observations")

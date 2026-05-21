@@ -15,6 +15,9 @@ class ObservationRepository(ABC):
     def list_all(self) -> list[Observation]: ...
 
     @abstractmethod
+    def get_by_id(self, observation_id: str) -> Observation | None: ...
+
+    @abstractmethod
     def get_by_checksum(self, checksum: str) -> Observation | None: ...
 
     @abstractmethod
@@ -100,6 +103,9 @@ class MemoryRepository(ObservationRepository):
     def list_all(self) -> list[Observation]:
         return list(self._observations.values())
 
+    def get_by_id(self, observation_id: str) -> Observation | None:
+        return self._observations.get(observation_id)
+
     def get_by_checksum(self, checksum: str) -> Observation | None:
         observation_id = self._checksum_index.get(checksum)
         return self._observations.get(observation_id) if observation_id else None
@@ -113,6 +119,12 @@ class MemoryRepository(ObservationRepository):
         return self._observations.get(observation_id) if observation_id else None
 
     def save(self, observation: Observation) -> Observation:
+        previous = self._observations.get(observation.id)
+        if previous:
+            self._checksum_index.pop(previous.checksum, None)
+            self._original_index.pop(previous.original_url, None)
+            if previous.thumbnail_url:
+                self._thumbnail_index.pop(previous.thumbnail_url, None)
         self._observations[observation.id] = observation
         if observation.checksum:
             self._checksum_index[observation.checksum] = observation.id
@@ -158,6 +170,12 @@ class FirestoreRepository(ObservationRepository):
             for doc in self._collection.stream()
             if not doc.id.startswith("_")
         ]
+
+    def get_by_id(self, observation_id: str) -> Observation | None:
+        doc = self._collection.document(observation_id).get()
+        if not doc.exists:
+            return None
+        return Observation.from_document(doc.to_dict())
 
     def get_by_checksum(self, checksum: str) -> Observation | None:
         docs = self._collection.where("checksum", "==", checksum).limit(1).stream()

@@ -17,6 +17,7 @@ class Observation:
     original_url: str
     tags: TagCounts
     checksum: str
+    status: str = "ready"
     thumbnail_url: str | None = None
     confidence: float | None = None
     created_at: str = field(
@@ -30,6 +31,7 @@ class Observation:
             "fileType": self.file_type,
             "originalUrl": self.original_url,
             "tags": self.tags,
+            "status": self.status,
             "createdAt": self.created_at,
         }
         if self.thumbnail_url:
@@ -48,6 +50,7 @@ class Observation:
             thumbnail_url=data.get("thumbnailUrl"),
             tags={str(k): int(v) for k, v in (data.get("tags") or {}).items()},
             checksum=str(data.get("checksum") or ""),
+            status=str(data.get("status") or "ready"),
             confidence=data.get("confidence"),
             created_at=str(data.get("createdAt") or datetime.now(timezone.utc).isoformat()),
         )
@@ -65,6 +68,7 @@ class Observation:
             thumbnail_url=data.get("thumbnail_url"),
             tags={str(k): int(v) for k, v in data.get("tags", {}).items()},
             checksum=data.get("checksum", ""),
+            status=data.get("status", "ready"),
             confidence=data.get("confidence"),
             created_at=data.get("created_at", datetime.now(timezone.utc).isoformat()),
         )
