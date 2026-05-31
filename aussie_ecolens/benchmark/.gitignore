@@ -1,3 +1,4 @@
 .env.benchmark
-results/
+results/*
+!results/benchmark-summary.csv
 node_modules/

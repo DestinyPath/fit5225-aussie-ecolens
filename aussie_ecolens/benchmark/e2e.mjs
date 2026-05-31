@@ -406,6 +406,19 @@ async function uploadOne(page, filePath, timeoutMs, mode) {
       predictedTopCount > 0
   );
   const accuracyEvaluable = Boolean(responseItem && responseItem.status === "ready" && truthSpecies);
+  const recognitionFailureReasons = [];
+  if (accuracyEvaluable) {
+    if (!truthInPredictedTags) {
+      recognitionFailureReasons.push("truth_species_missing");
+    }
+    if (!top1Correct) {
+      recognitionFailureReasons.push("top1_mismatch");
+    }
+    if (!exactTagMatch) {
+      recognitionFailureReasons.push("extra_or_missing_tags");
+    }
+  }
+  const recognitionFailure = recognitionFailureReasons.length > 0;
 
   return {
     file: path.relative(benchmarkRoot, filePath),
@@ -427,6 +440,8 @@ async function uploadOne(page, filePath, timeoutMs, mode) {
     truthInPredictedTags,
     top1Correct,
     exactTagMatch,
+    recognitionFailure,
+    recognitionFailureReason: recognitionFailure ? recognitionFailureReasons.join("|") : "",
     statusText,
     responsePreview: responseText.slice(0, 500)
   };
@@ -570,6 +585,7 @@ Options:
     files: [],
     login: null,
     uploads: [],
+    recognitionFailures: [],
     summary: {}
   };
 
@@ -610,6 +626,23 @@ Options:
       });
     }
 
+    run.recognitionFailures = run.uploads
+      .filter((entry) => entry.recognitionFailure)
+      .map((entry) => ({
+        file: entry.file,
+        fileName: entry.fileName,
+        fileSizeHuman: entry.fileSizeHuman,
+        truthSpecies: entry.truthSpecies,
+        predictedTopTag: entry.predictedTopTag,
+        predictedTagCount: entry.predictedTagCount,
+        truthInPredictedTags: entry.truthInPredictedTags,
+        top1Correct: entry.top1Correct,
+        exactTagMatch: entry.exactTagMatch,
+        recognitionFailureReason: entry.recognitionFailureReason,
+        statusText: entry.statusText,
+        responsePreview: entry.responsePreview
+      }));
+
     run.summary = buildSummary(run);
   } finally {
     run.finishedAt = new Date().toISOString();
@@ -634,6 +667,7 @@ function buildSummary(run) {
   const dedupCandidates = run.uploads.filter((entry) => entry.duplicateOf);
   const dedupElapsedMs = dedupCandidates.map((entry) => entry.uploadSettledMs);
   const accuracySource = run.uploads.filter((entry) => entry.accuracyEvaluable);
+  const recognitionFailures = accuracySource.filter((entry) => entry.recognitionFailure);
 
   return {
     files: run.uploads.length,
@@ -647,7 +681,9 @@ function buildSummary(run) {
     accuracySamples: accuracySource.length,
     top1Accuracy: ratio(accuracySource.filter((entry) => entry.top1Correct).length, accuracySource.length),
     speciesHitRate: ratio(accuracySource.filter((entry) => entry.truthInPredictedTags).length, accuracySource.length),
-    exactTagMatchRate: ratio(accuracySource.filter((entry) => entry.exactTagMatch).length, accuracySource.length)
+    exactTagMatchRate: ratio(accuracySource.filter((entry) => entry.exactTagMatch).length, accuracySource.length),
+    recognitionFailureCount: recognitionFailures.length,
+    recognitionFailureRate: ratio(recognitionFailures.length, accuracySource.length)
   };
 }
 
