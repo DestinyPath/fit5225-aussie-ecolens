@@ -80,6 +80,15 @@ After deploy, add to `infra/aws/samconfig.toml` `parameter_overrides`:
 TaggerUrl=https://YOUR-CLOUD-RUN-URL
 ```
 
+## Secure invoke (recommended)
+
+By default we run Cloud Run **without public access** (no `allUsers` invoker). AWS Lambda calls Cloud Run using a short-lived **Google ID token** minted via **Workload Identity Federation** (no static GCP keys in AWS).
+
+Configuration lives in:
+
+- `infra/aws/template.yaml`: `TAGGER_REQUIRE_AUTH`, `GCP_INVOKER_SA_EMAIL`, `GCP_WIF_CONFIG_JSON`
+- `infra/gcp/ansible/inventory/group_vars/all.yml`: `cloud_run_allow_unauthenticated: false`, `aws_invoker_sa_email`
+
 Increase Lambda timeout if needed (cold start), then:
 
 ```bash

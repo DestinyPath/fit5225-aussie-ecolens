@@ -3,8 +3,8 @@ import { fetchFile, toBlobURL } from "@ffmpeg/util";
 
 import { IMAGE_COMPRESS_ABOVE_BYTES, MAX_UPLOAD_BYTES } from "./uploadLimits";
 
-/** Match tagger MAX_VIDEO_FRAMES (~10) at 1 fps; keeps Lambda under API Gateway ~30s. */
-const MAX_VIDEO_SECONDS = 15;
+/** Keep uploads short: tagger samples ~1 fps, so 8s ~= up to 8 frames. */
+const MAX_VIDEO_SECONDS = 8;
 
 type ProgressCallback = (message: string) => void;
 
@@ -20,6 +20,35 @@ function isImage(file: File) {
 
 function replaceExtension(name: string, extension: string) {
   return name.includes(".") ? name.replace(/\.[^.]+$/, extension) : `${name}${extension}`;
+}
+
+async function getVideoDurationSeconds(file: File): Promise<number> {
+  const url = URL.createObjectURL(file);
+  try {
+    const video = document.createElement("video");
+    video.preload = "metadata";
+    video.muted = true;
+    video.playsInline = true;
+    video.src = url;
+    await new Promise<void>((resolve, reject) => {
+      const cleanup = () => {
+        video.onloadedmetadata = null;
+        video.onerror = null;
+      };
+      video.onloadedmetadata = () => {
+        cleanup();
+        resolve();
+      };
+      video.onerror = () => {
+        cleanup();
+        reject(new Error("Could not read video metadata."));
+      };
+    });
+    const duration = Number(video.duration);
+    return Number.isFinite(duration) ? duration : 0;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 async function loadFfmpeg(onProgress?: ProgressCallback): Promise<FFmpeg> {
@@ -87,29 +116,35 @@ async function compressVideo(file: File, maxBytes: number, onProgress?: Progress
 
   await ffmpeg.writeFile(inputName, await fetchFile(file));
 
-  onProgress?.(`Trimming video to ${MAX_VIDEO_SECONDS}s for upload...`);
-  await ffmpeg.exec([
-    "-i",
-    inputName,
-    "-t",
-    String(MAX_VIDEO_SECONDS),
-    "-vf",
-    "scale='min(640,iw)':-2",
-    "-c:v",
-    "libx264",
-    "-preset",
-    "fast",
-    "-crf",
-    "32",
-    "-c:a",
-    "aac",
-    "-b:a",
-    "64k",
-    "-movflags",
-    "+faststart",
-    pretrimName
-  ]);
-  await ffmpeg.deleteFile(inputName).catch(() => undefined);
+  let sourceName = inputName;
+  const durationSeconds = await getVideoDurationSeconds(file).catch(() => 0);
+  if (durationSeconds > MAX_VIDEO_SECONDS + 0.25) {
+    onProgress?.(`Trimming video to ${MAX_VIDEO_SECONDS}s for upload...`);
+    await ffmpeg.exec([
+      "-i",
+      inputName,
+      "-t",
+      String(MAX_VIDEO_SECONDS),
+      "-vf",
+      "scale='min(640,iw)':-2",
+      "-c:v",
+      "libx264",
+      "-preset",
+      "fast",
+      "-crf",
+      "32",
+      "-c:a",
+      "aac",
+      "-b:a",
+      "64k",
+      "-movflags",
+      "+faststart",
+      pretrimName
+    ]);
+    sourceName = pretrimName;
+    // Original input is no longer needed once we have the trimmed intermediate.
+    await ffmpeg.deleteFile(inputName).catch(() => undefined);
+  }
 
   const attempts = [
     { scale: 1280, crf: 28, audioK: 96 },
@@ -125,7 +160,7 @@ async function compressVideo(file: File, maxBytes: number, onProgress?: Progress
       );
       await ffmpeg.exec([
         "-i",
-        pretrimName,
+        sourceName,
         "-vf",
         `scale='min(${attempt.scale},iw)':-2`,
         "-c:v",
@@ -156,7 +191,7 @@ async function compressVideo(file: File, maxBytes: number, onProgress?: Progress
     onProgress?.(`Further compressing ${file.name}...`);
     await ffmpeg.exec([
       "-i",
-      pretrimName,
+      sourceName,
       "-vf",
       "scale='min(480,iw)':-2",
       "-c:v",
@@ -181,7 +216,12 @@ async function compressVideo(file: File, maxBytes: number, onProgress?: Progress
       return new File([blob], replaceExtension(file.name, ".mp4"), { type: "video/mp4" });
     }
   } finally {
-    await ffmpeg.deleteFile(pretrimName).catch(() => undefined);
+    if (sourceName === inputName) {
+      await ffmpeg.deleteFile(inputName).catch(() => undefined);
+    }
+    if (sourceName === pretrimName) {
+      await ffmpeg.deleteFile(pretrimName).catch(() => undefined);
+    }
     await ffmpeg.deleteFile(outputName).catch(() => undefined);
   }
 

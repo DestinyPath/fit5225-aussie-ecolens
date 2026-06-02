@@ -4,6 +4,8 @@ import logging
 import os
 import tempfile
 from collections import Counter
+from math import isfinite
+from time import perf_counter
 from pathlib import Path
 
 # Reduce thread/memory spikes on Mac when loading MegaDetector + PyTorch.
@@ -215,6 +217,13 @@ def _classify_video_frame(frame_rgb: Image.Image) -> str:
     return species
 
 
+def _top_k_tags(tags: Counter[str], k: int) -> TagCounts:
+    if k <= 0:
+        return {}
+    ordered = sorted(tags.items(), key=lambda item: (-int(item[1]), str(item[0])))
+    return {species: int(count) for species, count in ordered[:k] if int(count) > 0}
+
+
 def predict_video_bytes(content: bytes, file_name: str) -> TagCounts:
     suffix = Path(file_name).suffix or ".mp4"
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
@@ -225,36 +234,57 @@ def predict_video_bytes(content: bytes, file_name: str) -> TagCounts:
         import cv2
 
         max_frames = int(os.getenv("MAX_VIDEO_FRAMES", "10"))
+        max_seconds = float(os.getenv("MAX_VIDEO_SECONDS", "8"))
         counts: Counter[str] = Counter()
         capture = cv2.VideoCapture(str(video_path))
-        fps = capture.get(cv2.CAP_PROP_FPS) or 1.0
-        step = max(int(round(fps)), 1)
+        start = perf_counter()
         frame_index = 0
         sampled = 0
 
-        logger.info(
-            "Video %s: sampling up to %d frames at ~1 fps (step=%d)",
-            file_name,
-            max_frames,
-            step,
-        )
+        try:
+            fps = float(capture.get(cv2.CAP_PROP_FPS) or 0.0)
+            # Some codecs/containers report 0, NaN, or wildly incorrect fps. Fall back to ~1fps via a conservative step.
+            if not isfinite(fps) or fps < 0.5 or fps > 240:
+                step = 30
+            else:
+                step = max(int(round(fps)), 1)
 
-        while True:
-            ok, frame = capture.read()
-            if not ok:
-                break
-            if frame_index % step == 0:
-                if sampled >= max_frames:
+            logger.info(
+                "Video %s: sampling up to %d frames at ~1 fps (step=%d, max_seconds=%.1f)",
+                file_name,
+                max_frames,
+                step,
+                max_seconds,
+            )
+
+            while True:
+                if perf_counter() - start > max_seconds:
+                    logger.warning(
+                        "Video %s: stopping early after %.1fs (sampled=%d/%d)",
+                        file_name,
+                        max_seconds,
+                        sampled,
+                        max_frames,
+                    )
                     break
-                sampled += 1
-                rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-                species = _classify_video_frame(Image.fromarray(rgb))
-                counts[species] += 1
-            frame_index += 1
 
-        capture.release()
+                ok, frame = capture.read()
+                if not ok:
+                    break
+                if frame_index % step == 0:
+                    if sampled >= max_frames:
+                        break
+                    sampled += 1
+                    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+                    species = _classify_video_frame(Image.fromarray(rgb))
+                    counts[species] += 1
+                frame_index += 1
+        finally:
+            capture.release()
+
         if not counts:
             raise ValueError("No frames could be read from the video.")
-        return dict(counts)
+        # Return the top-2 vote winners to avoid long tail noise in UI.
+        return _top_k_tags(counts, 2)
     finally:
         video_path.unlink(missing_ok=True)

@@ -84,6 +84,8 @@ Response example:
 
 If `TAGGER_URL` is unset, the main API uses mock tags.
 
+Video uploads are handled asynchronously via S3 (`incoming/` → `originals/` → tagger worker). The Cloud Run tagger samples up to `MAX_VIDEO_FRAMES` at ~1 fps with a `MAX_VIDEO_SECONDS` runtime guard, and returns the top-2 voted species tags.
+
 ## AWS Lambda deployment
 
 Deploy `api.handler.handler` behind API Gateway HTTP API. Enable binary media types for multipart uploads. Attach a Cognito JWT authorizer or set `AUTH_DISABLED=false` and pass tokens from the UI.

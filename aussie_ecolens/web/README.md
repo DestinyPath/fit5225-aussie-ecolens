@@ -110,6 +110,13 @@ Optional: `VITE_COGNITO_REGION` (if omitted, parsed from `VITE_COGNITO_AUTHORITY
 
 Production values live in `.env.production` (used by `npm run build`).
 
+## Upload preprocessing (browser)
+
+Before calling `POST /uploads`, the UI prepares large media in the browser (`src/utils/prepareUpload.ts`):
+
+- Images over `IMAGE_COMPRESS_ABOVE_BYTES` are auto-compressed to fit `MAX_UPLOAD_BYTES`.
+- Videos are re-encoded as H.264/AAC MP4 and **only trimmed when longer than 8 seconds** (then trimmed to 8 seconds).
+
 ### Cognito app client (console)
 
 For this frontend to work:

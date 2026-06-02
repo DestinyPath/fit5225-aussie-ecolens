@@ -7,7 +7,7 @@ Wildlife tagging using the FIT5225 **AussieEcoLense** pipeline:
 3. **SpeciesNet** (`model.pt`) — species classification per crop  
 4. **Aggregate** — tag counts per species (e.g. `Vombatus_ursinus: 2`)
 
-Videos: **1 frame per second**, tags aggregated across frames.
+Videos: **~1 frame per second** sampling (bounded), with vote aggregation (returns top-2 tags).
 
 ## Setup models
 
@@ -83,3 +83,10 @@ Matches `shared/tagger.py` in the main API.
 | `SPECIES_MODEL_PATH` | `$MODEL_DIR/model.pt` |
 | `LOWER_CONF` | `0.05` |
 | `SNIP_SIZE` | `600` |
+
+### Video-specific
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `MAX_VIDEO_FRAMES` | `10` | Upper bound on sampled frames |
+| `MAX_VIDEO_SECONDS` | `8` | Wall-clock limit for decoding/sampling work |

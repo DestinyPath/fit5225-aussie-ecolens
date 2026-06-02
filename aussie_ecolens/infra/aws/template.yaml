@@ -120,6 +120,10 @@ Resources:
           SNS_TOPIC_ARN: !Ref NotificationsTopic
           API_GATEWAY_BASE_PATH: /prod
           TAGGER_URL: !Ref TaggerUrl
+          TAGGER_REQUIRE_AUTH: "true"
+          GCP_INVOKER_SA_EMAIL: aws-lambda-invoker@my-project-yuan-489904.iam.gserviceaccount.com
+          GCP_WIF_CONFIG_JSON: !Sub |
+            {"type":"external_account","audience":"//iam.googleapis.com/projects/735286731147/locations/global/workloadIdentityPools/aws-pool/providers/aws-provider","subject_token_type":"urn:ietf:params:aws:token-type:aws4_request","token_url":"https://sts.googleapis.com/v1/token","credential_source":{"environment_id":"aws1","regional_cred_verification_url":"https://sts.{region}.amazonaws.com?Action=GetCallerIdentity&Version=2011-06-15"}}
           TAGGER_VIDEO_TIMEOUT_SECONDS: "12"
           TAGGER_VIDEO_FALLBACK_MOCK: "true"
           TAGGER_VIDEO_SYNC_IN_LAMBDA: "false"
@@ -195,6 +199,10 @@ Resources:
           DYNAMODB_TABLE: !Ref ObservationsTable
           SNS_TOPIC_ARN: !Ref NotificationsTopic
           TAGGER_URL: !Ref TaggerUrl
+          TAGGER_REQUIRE_AUTH: "true"
+          GCP_INVOKER_SA_EMAIL: aws-lambda-invoker@my-project-yuan-489904.iam.gserviceaccount.com
+          GCP_WIF_CONFIG_JSON: !Sub |
+            {"type":"external_account","audience":"//iam.googleapis.com/projects/735286731147/locations/global/workloadIdentityPools/aws-pool/providers/aws-provider","subject_token_type":"urn:ietf:params:aws:token-type:aws4_request","token_url":"https://sts.googleapis.com/v1/token","credential_source":{"environment_id":"aws1","regional_cred_verification_url":"https://sts.{region}.amazonaws.com?Action=GetCallerIdentity&Version=2011-06-15"}}
           TAGGER_TIMEOUT_SECONDS: "240"
           TAGGER_VIDEO_TIMEOUT_SECONDS: "240"
           TAGGER_VIDEO_FALLBACK_MOCK: "true"
