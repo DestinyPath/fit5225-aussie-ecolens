@@ -5,7 +5,6 @@ This folder is a self-contained benchmark module for the deployed Aussie EcoLens
 ## What lives here
 
 - `e2e.mjs`: browser-driven benchmark runner
-- `api_local.py`: optional local API benchmark helper
 - `.env.benchmark.example`: template for local credentials and file paths
 - `results/`: raw JSON runs and shared CSV output
 
