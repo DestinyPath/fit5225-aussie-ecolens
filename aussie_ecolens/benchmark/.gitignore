@@ -1,0 +1,4 @@
+.env.benchmark
+results/*
+!results/benchmark-summary.csv
+node_modules/

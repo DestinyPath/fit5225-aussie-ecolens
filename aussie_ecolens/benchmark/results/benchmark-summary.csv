@@ -1,0 +1,3 @@
+run_file,started_at,mode,files,upload_response_avg_ms,upload_response_p95_ms,upload_settled_avg_ms,upload_settled_p95_ms,success_rate,dedup_runs,dedup_avg_ms,accuracy_samples,top1_accuracy,species_hit_rate,exact_tag_match_rate,recognition_failure_count,recognition_failure_rate
+e2e-2026-05-31T02-15-55-613Z.json,2026-05-31T02:15:55.613Z,first-response,26,1444.423076923077,2509,0,0,1,0,0,26,1,1,0.9230769230769231,2,0.07692307692307693
+e2e-2026-05-31T02-16-44-989Z.json,2026-05-31T02:16:44.989Z,settle,26,1059.1538461538462,1668,1062.3076923076924,1670,1,0,0,26,1,1,0.9230769230769231,2,0.07692307692307693
