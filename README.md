@@ -110,41 +110,141 @@ Create these folders at `Assignment2/` (this README lives here):
 
 > Keep cloud credentials out of git. Use `.env.example` templates only.
 
-## Four-person division of work (recommended)
+## Team division of work (4 members, 100%)
 
-> Replace names/IDs below with your team’s details.
+> Add **student IDs** in the team report contribution table. Percentages must sum to **100%**.
 
-### Member A — Auth + frontend integration (Cognito)
+| Member | Share | One-line role |
+|--------|------:|---------------|
+| **Eric** | **40%** | Platform lead: auth integration, data/notifications, cross-cloud pipeline, review & debug |
+| **Andrea** | **20%** | Cognito setup + **UI/UX design** + **team report** |
+| **Jiawen** | **20%** | GCS models, Cloud Run tagger, video ~1 FPS, storage key layout |
+| **Xiaoyao** | **20%** | REST API + Lambda workers + **benchmark** |
 
-- Cognito user pool/client, Hosted UI or custom auth pages
-- Frontend auth flow: sign-up/sign-in/sign-out, token management
-- Protect all UI routes; attach JWT to API calls
-- Document IAM/Cognito decisions + limitations in AWS Academy
+**Implementation repo:** `aussie_ecolens/` (AWS primary + GCP Cloud Run tagger). Paths below are relative to that folder unless noted.
 
-### Member B — Storage ingestion + dedup + thumbnails
+---
 
-- Upload mechanism (direct-to-bucket or via API)
-- Checksum-based deduplication strategy and DB schema support
-- Image thumbnail serverless function + storage path conventions
-- Permissions for triggers/execution roles
+### Eric — Platform lead, integration & review (40%)
 
-### Member C — Tagger pipeline (model handling + video frames)
+**Owns end-to-end correctness** for the assignment spec (§2 + §3). Signs off merged PRs; runs demo path before submission.
 
-- “Model as artifact/config” so model can be updated without code changes
-- Tagging function: image inference, tag counts, DB writes
-- Video pipeline: extract **1 FPS** frames, aggregate tags/counts
-- Store URLs for original + thumbnail (images) and save file type
+#### Authentication & authorisation (spec §1 — shared with Andrea)
 
-### Member D — Query/Admin APIs + notifications + database
+- **Frontend auth integration** (from UI handoff): Cognito sign-up/sign-in/sign-out, route guards, `Authorization: Bearer` on all API calls (`web/src/auth/`, `web/src/api/client.ts`)
+- **API auth enforcement**: JWT validation on protected routes (`services/shared/auth.py`, `ApiFunction`)
+- Andrea provisions pool/client IDs; Eric wires IDs into SAM + `web/.env.production` and verifies unauthenticated access is blocked
 
-- DB selection & schema (high availability) + indexing for tag queries
-- Query endpoints:
-  - AND queries w/ minimum counts
-  - species-only
-  - thumbnail URL → full image URL
-  - “query-by-uploaded-file” (no persistence)
-- Bulk tag add/remove + delete endpoints
-- Tag-based notification mechanism (SNS or equivalent)
+#### Async media pipeline (spec §2.1–2.4)
+
+- S3 layout + event wiring: `incoming/` → `ThumbnailFunction` → `originals/` + `thumbnails/` → `TaggerFunction` → Cloud Run (`infra/aws/configure-s3-pipeline.sh`, `services/shared/pipeline.py`)
+- **Checksum dedup** + **failed retry** behaviour (`services/api/app.py`, DynamoDB `checksum` GSI)
+- **Cross-cloud tagging invoke**: WIF, `aws-lambda-invoker` SA, GCP ID token, `TAGGER_REQUIRE_AUTH` (`services/shared/tagger.py`, `infra/gcp/setup-aws-wif-iam.sh`, `infra/aws/template.yaml`)
+- Debug video **real vs mock** tags (`TAGGER_VIDEO_*` env, Cloud Run warm-up); ensure demo shows Cloud Run inference where required
+
+#### Database & notifications (spec §2.5 data layer + §2.6)
+
+- **DynamoDB**: `ObservationsTable` schema (`id`, `checksum`, `status`, `tags`, URLs, `file_type`), repository layer, GSI for checksum lookups (`services/shared/dynamodb_repository.py`, SAM table resources)
+- **Subscriptions table** + tag-based **SNS** email alerts on new/updated observations (`services/shared/notifications.py`, `SubscriptionsTable`, topic ARN in template)
+- Verify query handlers read/write consistent observation shape (coordinates with Xiaoyao’s endpoint code)
+
+#### Operations, review & debug
+
+- Deploy/harden: `./infra/aws/deploy-api.sh`, `./infra/aws/deploy-frontend.sh`, GCP tagger when needed
+- **Code review** for all areas (web UI, tagger inference, API/workers, benchmark, infra)
+- Architecture accuracy: `infra/README.md`, `docs/architecture/`, API contract checklist (below)
+- Demo rehearsal checklist; individual report technical sections peer-review
+
+**Primary paths:** `services/shared/`, `services/api/app.py` (auth + upload contract), `web/src/auth/`, `infra/aws/`, `infra/gcp/setup-aws-wif-iam.sh`, `docs/`
+
+---
+
+### Andrea — Cognito provisioning, UI design & team report (20%)
+
+#### Cognito (configuration only — runtime auth wiring is Eric)
+
+- User pool / app client aligned with stack parameters (`CognitoUserPoolId`, `CognitoAppClientId` in `infra/aws/template.yaml`)
+- Hosted UI or custom pages **visual design**; attribute mapping (e.g. `email`, `name`) documented for markers
+- Hand off client IDs and test accounts to Eric for SAM + frontend env
+
+#### User interface (spec §3 — design & implementation)
+
+- **UI/UX design**: information architecture, upload/results/search/admin flows, status states (`processing` / `ready` / `failed`), responsive layout
+- Implement React pages/components under `web/` (Dashboard, upload, results grid, search, subscriptions UI) using design system in `web/src/styles.css`
+- User-facing copy (e.g. video trim hint, error messages) — Eric reviews API/error alignment
+
+#### Reports & demo materials
+
+- **Team report (lead author, ≤1000 words)**: official AWS+GCP architecture diagram, contribution table, simple user guide, private repo link
+- Demo script draft in `docs/demo/` (Eric validates technical steps)
+
+**Primary paths:** `web/src/pages/`, `web/src/components/`, `docs/reports/`, `docs/demo/`
+
+---
+
+### Jiawen — Models, video pipeline & object storage layout (20%)
+
+#### Model as external artifact (spec §2.4, no code change to swap weights)
+
+- GCS bucket + upload `mdv5a.pt` / `model.pt` (`services/tagger/setup-models.sh`, `infra/gcp/ansible/roles/gcs_models/`)
+- Cloud Run deploy with GCS volume mount at `/models` (`infra/gcp/ansible/roles/cloud_run_tagger/`)
+
+#### Inference (GCP — spec §2.4 video)
+
+- Image path: MegaDetector + species classifier (`services/tagger/inference.py`)
+- **Video ~1 FPS**: `step ≈ fps`, cap `MAX_VIDEO_FRAMES` / `MAX_VIDEO_SECONDS`, per-frame classify, **top-2 vote** aggregation
+- Cloud Run service `/predict`, health, CPU/memory, cold-start notes (`services/tagger/app.py`, `infra/gcp/README.md`)
+
+#### Storage conventions (coordinate with Eric & Xiaoyao)
+
+- Document checksum-based keys: `incoming/{checksum}.*`, `originals/{checksum}.*`, `thumbnails/{checksum}.jpg`
+- S3 metadata fields used by workers (`observation-id`, `checksum`, `file-type`)
+
+**Primary paths:** `services/tagger/`, `infra/gcp/ansible/`, `infra/gcp/README.md`
+
+---
+
+### Xiaoyao — REST API, serverless workers & benchmark (20%)
+
+#### REST API handlers (spec §2.5 — implementation; schema/SNS owned by Eric)
+
+- `POST /files/upload` — multipart, async `202` + `processing` when pipeline enabled
+- Search: tag counts **AND**, species-only, thumbnail → full image URL, query-by-uploaded-file (**no DB persist** for query file)
+- Admin: bulk add/remove tags, delete by URLs (S3 + DB)
+- Request/response models, error shapes (`services/api/app.py`, `services/api/handler.py`)
+
+#### AWS serverless workers (spec §2.1–2.3)
+
+- **ThumbnailFunction**: S3 `incoming/` → copy to `originals/`, generate image thumbnail (`services/workers/thumbnail_handler.py`, `services/shared/storage.py`)
+- **TaggerFunction**: read `originals/`, call `infer_tags` → update observation `ready` / `failed` (`services/workers/tagger_handler.py`, `services/shared/pipeline.py`)
+- SAM Lambda resources, IAM policies, timeouts (`infra/aws/template.yaml` — Eric reviews cross-cloud env vars)
+
+#### Benchmark & test evidence
+
+- Load/latency or browser e2e scenarios under `benchmark/` (results CSV, short summary for team report)
+- Unit tests for owned modules where applicable (`services/tests/`)
+
+**Primary paths:** `services/api/`, `services/workers/`, `benchmark/`, `infra/aws/template.yaml` (Lambda sections)
+
+---
+
+### Spec → owner matrix (quick reference)
+
+| Assignment element | Build | Review / integrate |
+|--------------------|-------|-------------------|
+| Cognito pool/client setup | Andrea | Eric |
+| Frontend JWT + protected routes | **Eric** | Andrea (UX) |
+| UI pages & visual design | Andrea | Eric |
+| Upload + S3 async pipeline | Xiaoyao (workers) + Eric (events/dedup) | Eric |
+| Thumbnails (images) | Xiaoyao | Eric |
+| Image/video auto-tag (ML) | Jiawen (Cloud Run) + Xiaoyao (Lambda call) | Eric |
+| DynamoDB observations + checksum index | **Eric** | Xiaoyao |
+| All query/admin/delete APIs | Xiaoyao | Eric |
+| SNS tag notifications + subscriptions | **Eric** | Xiaoyao |
+| AWS↔GCP WIF + Cloud Run auth | **Eric** | Jiawen |
+| Benchmark / performance evidence | Xiaoyao | Eric |
+| Team report + architecture diagram | Andrea | Eric |
+| Individual reports | Each member | — |
 
 ## Milestones (practical timeline)
 

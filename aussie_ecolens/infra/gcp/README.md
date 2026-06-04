@@ -80,6 +80,15 @@ After deploy, add to `infra/aws/samconfig.toml` `parameter_overrides`:
 TaggerUrl=https://YOUR-CLOUD-RUN-URL
 ```
 
+## Secure invoke (recommended)
+
+By default we run Cloud Run **without public access** (no `allUsers` invoker). AWS Lambda calls Cloud Run using a short-lived **Google ID token** minted via **Workload Identity Federation** (no static GCP keys in AWS).
+
+Configuration lives in:
+
+- `infra/aws/template.yaml`: `TAGGER_REQUIRE_AUTH`, `GCP_INVOKER_SA_EMAIL`, `GCP_WIF_CONFIG_JSON`
+- `infra/gcp/ansible/inventory/group_vars/all.yml`: `cloud_run_allow_unauthenticated: false`, `aws_invoker_sa_email`
+
 Increase Lambda timeout if needed (cold start), then:
 
 ```bash
@@ -143,6 +152,9 @@ ansible-playbook playbooks/deploy-tagger.yml --tags cloudrun
 
 | Issue | Fix |
 |-------|-----|
+| `google.subject exceeds the 127 bytes limit` (OAuth `invalid_request` from STS) | AWS assumed-role ARNs are too long for default `google.subject=assertion.arn`. Update the pool provider mapping (bindings stay on `attribute.aws_role`): `gcloud iam workload-identity-pools providers update-aws aws-provider --workload-identity-pool=aws-pool --location=global --project=PROJECT_ID --attribute-mapping="google.subject=assertion.account,attribute.aws_role=assertion.arn.contains('assumed-role') ? assertion.arn.extract('{account_arn}') : assertion.arn"` |
+| `iam.serviceAccounts.getAccessToken` denied / `Unable to acquire impersonated credentials` | With `google.subject=assertion.account`, impersonation uses **`principal://.../subject/AWS_ACCOUNT_ID`** (not only `attribute.aws_role`). Run `./infra/gcp/setup-aws-wif-iam.sh` or grant **`roles/iam.workloadIdentityUser`** and **`roles/iam.serviceAccountTokenCreator`** to that principal on `aws-lambda-invoker@PROJECT.iam.gserviceaccount.com`. |
+| `generateIdToken` 403 after impersonation succeeds | Also grant **`roles/iam.serviceAccountTokenCreator`** to `serviceAccount:aws-lambda-invoker@PROJECT.iam.gserviceaccount.com` on the same SA (allows minting ID tokens after impersonation). |
 | `couldn't resolve module ... gcp_artifactregistry_*` | Run `ansible-galaxy collection install -r requirements.yml` (Artifact Registry uses `gcloud`, not that module) |
 | `couldn't resolve module google.cloud.*` | Same: install collections; use a venv with `pip install ansible` |
 | `Please install the google-cloud-storage` | `pip install -r requirements.txt` in `infra/gcp/ansible` (model upload now uses `gcloud storage cp`) |

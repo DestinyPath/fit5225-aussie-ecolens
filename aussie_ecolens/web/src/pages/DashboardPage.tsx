@@ -201,7 +201,7 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
       if (needsCompression) {
         setStatus({
           type: "info",
-          message: "Preparing media (large images are compressed; videos trimmed to 30s)..."
+          message: "Preparing media (large images are compressed; videos over 8s are trimmed)..."
         });
       }
 
@@ -228,9 +228,15 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
         });
       }
     } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : typeof error === "string"
+            ? error
+            : `Upload failed: ${JSON.stringify(error)}`;
       setStatus({
         type: "error",
-        message: error instanceof Error ? error.message : "Upload failed."
+        message
       });
     } finally {
       setIsBusy(false);
@@ -491,8 +497,8 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
                   ) : (
                     <small>
                       Images over {formatMegabytes(IMAGE_COMPRESS_ABOVE_BYTES)} are auto-compressed
-                      (Lambda limit ~{formatMegabytes(MAX_UPLOAD_BYTES)} per upload). Videos trimmed
-                      to 30s.
+                      (Lambda limit ~{formatMegabytes(MAX_UPLOAD_BYTES)} per upload). Videos over 8s
+                      are trimmed to 8s.
                     </small>
                   )}
                 </label>

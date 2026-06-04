@@ -5,6 +5,7 @@ import hashlib
 import logging
 import mimetypes
 import os
+import json
 from pathlib import Path
 from typing import Any
 
@@ -62,6 +63,77 @@ def _video_should_skip_cloud_sync(settings: Any) -> bool:
     return False
 
 
+def _gcp_wif_config() -> dict[str, Any] | None:
+    raw = os.getenv("GCP_WIF_CONFIG_JSON", "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise TaggerError(f"GCP_WIF_CONFIG_JSON is not valid JSON: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise TaggerError("GCP_WIF_CONFIG_JSON must be a JSON object.")
+    return parsed
+
+
+def _gcp_id_token_for_cloud_run(audience: str) -> str:
+    """Mint a Google-signed ID token for Cloud Run (requires Workload Identity Federation)."""
+    config = _gcp_wif_config()
+    sa_email = os.getenv("GCP_INVOKER_SA_EMAIL", "").strip()
+    if not config or not sa_email:
+        raise TaggerError("GCP auth is not configured (missing GCP_WIF_CONFIG_JSON or GCP_INVOKER_SA_EMAIL).")
+
+    try:
+        from google.auth import impersonated_credentials
+        from google.auth.transport.requests import Request
+    except Exception as exc:  # pragma: no cover
+        raise TaggerError("Missing google-auth dependency for Cloud Run auth.") from exc
+
+    subject_token_type = str(config.get("subject_token_type") or "")
+    if subject_token_type == "urn:ietf:params:aws:token-type:aws4_request":
+        from google.auth import aws as google_aws
+
+        source = google_aws.Credentials.from_info(
+            config,
+            scopes=["https://www.googleapis.com/auth/cloud-platform"],
+        )
+    else:
+        from google.auth import identity_pool
+
+        source = identity_pool.Credentials.from_info(
+            config,
+            scopes=["https://www.googleapis.com/auth/cloud-platform"],
+        )
+
+    target = impersonated_credentials.Credentials(
+        source_credentials=source,
+        target_principal=sa_email,
+        target_scopes=["https://www.googleapis.com/auth/cloud-platform"],
+        lifetime=300,
+    )
+    request = Request()
+    target.refresh(request)
+    access_token = target.token
+    if not access_token:
+        raise TaggerError("Failed to acquire impersonated GCP access token.")
+
+    resp = httpx.post(
+        f"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{sa_email}:generateIdToken",
+        headers={"Authorization": f"Bearer {access_token}"},
+        json={"audience": audience.rstrip("/"), "includeEmail": True},
+        timeout=10.0,
+    )
+    try:
+        resp.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise TaggerError(f"Failed to mint GCP ID token: {exc}") from exc
+    data = resp.json()
+    token = data.get("token")
+    if not token:
+        raise TaggerError("GCP ID token response missing token.")
+    return str(token)
+
+
 async def infer_tags(file_name: str, content: bytes, content_type: str | None = None) -> TagCounts:
     resolved_type = content_type or mimetypes.guess_type(file_name)[0] or "application/octet-stream"
     settings = get_settings()
@@ -90,9 +162,13 @@ async def infer_tags(file_name: str, content: bytes, content_type: str | None = 
     async with httpx.AsyncClient(timeout=timeout) as client:
         for attempt in range(max_attempts):
             try:
+                headers: dict[str, str] = {}
+                if os.getenv("TAGGER_REQUIRE_AUTH", "").lower() in {"1", "true", "yes"}:
+                    headers["Authorization"] = f"Bearer {_gcp_id_token_for_cloud_run(settings.tagger_url)}"
                 response = await client.post(
                     f"{settings.tagger_url}/predict",
                     files={"file": (file_name, content, resolved_type)},
+                    headers=headers or None,
                 )
                 response.raise_for_status()
                 payload = response.json()

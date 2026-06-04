@@ -64,6 +64,10 @@ Use `AUTH_DISABLED=true` only for local `python local_server.py`.
 | RepositoryBackend | `dynamodb` (or `firestore` after GCP metadata setup) |
 | TaggerUrl | empty (mock tags until Cloud Run is ready) |
 
+## Cloud Run tagger auth
+
+Cloud Run is configured to **require auth** (no public `allUsers` invoke). AWS Lambda calls it using a short-lived Google **ID token** minted via Workload Identity Federation (configured in `infra/aws/template.yaml`).
+
 ## Video upload vs local
 
 | Environment | Video tagging |

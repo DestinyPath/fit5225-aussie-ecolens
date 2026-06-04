@@ -89,6 +89,22 @@
   register: cloud_run_iam
   changed_when: "'Updated IAM policy' in cloud_run_iam.stdout"
 
+- name: Ensure AWS Lambda invoker service account can call Cloud Run
+  ansible.builtin.command:
+    argv:
+      - gcloud
+      - run
+      - services
+      - add-iam-policy-binding
+      - "{{ cloud_run_service_name }}"
+      - "--project={{ gcp_project_id }}"
+      - "--region={{ gcp_region }}"
+      - "--member=serviceAccount:{{ aws_invoker_sa_email }}"
+      - "--role=roles/run.invoker"
+      - --quiet
+  register: cloud_run_invoker_iam
+  changed_when: "'Updated IAM policy' in (cloud_run_invoker_iam.stdout | default(''))"
+
 - name: Read Cloud Run service URL
   ansible.builtin.command:
     argv:
