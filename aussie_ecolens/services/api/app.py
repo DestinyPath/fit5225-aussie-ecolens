@@ -99,14 +99,14 @@ async def upload_files(
 
         checksum = sha256_checksum(content)
         existing = repository.get_by_checksum(checksum)
-        if existing:
+        if existing and existing.status != "failed":
             results.append(existing.to_api())
             continue
 
         file_name = upload.filename or "upload.bin"
         content_type = upload.content_type
         file_type = detect_file_type(file_name, content_type)
-        observation_id = uuid4().hex
+        observation_id = existing.id if existing else uuid4().hex
 
         if use_async_pipeline:
             original_url, thumbnail_url, file_type = build_object_urls(

@@ -86,14 +86,25 @@ def _gcp_id_token_for_cloud_run(audience: str) -> str:
     try:
         from google.auth import impersonated_credentials
         from google.auth.transport.requests import Request
-        from google.auth import identity_pool
     except Exception as exc:  # pragma: no cover
         raise TaggerError("Missing google-auth dependency for Cloud Run auth.") from exc
 
-    source = identity_pool.Credentials.from_info(
-        config,
-        scopes=["https://www.googleapis.com/auth/cloud-platform"],
-    )
+    subject_token_type = str(config.get("subject_token_type") or "")
+    if subject_token_type == "urn:ietf:params:aws:token-type:aws4_request":
+        from google.auth import aws as google_aws
+
+        source = google_aws.Credentials.from_info(
+            config,
+            scopes=["https://www.googleapis.com/auth/cloud-platform"],
+        )
+    else:
+        from google.auth import identity_pool
+
+        source = identity_pool.Credentials.from_info(
+            config,
+            scopes=["https://www.googleapis.com/auth/cloud-platform"],
+        )
+
     target = impersonated_credentials.Credentials(
         source_credentials=source,
         target_principal=sa_email,
@@ -103,12 +114,13 @@ def _gcp_id_token_for_cloud_run(audience: str) -> str:
     request = Request()
     target.refresh(request)
     access_token = target.token
+    if not access_token:
+        raise TaggerError("Failed to acquire impersonated GCP access token.")
 
-    # Use IAMCredentials to mint an ID token for the Cloud Run URL.
     resp = httpx.post(
         f"https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/{sa_email}:generateIdToken",
         headers={"Authorization": f"Bearer {access_token}"},
-        json={"audience": audience, "includeEmail": True},
+        json={"audience": audience.rstrip("/"), "includeEmail": True},
         timeout=10.0,
     )
     try:
