@@ -20,3 +20,5 @@ venv/
 *.mp4
 *.mov
 *.avi
+# Individual report
+aussie_ecolens/docs/reports/INDIVIDUAL_REPORT_ERIC.md
