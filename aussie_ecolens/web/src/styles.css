@@ -132,13 +132,6 @@ textarea {
   letter-spacing: -0.05em;
 }
 
-.topbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  color: rgba(255, 255, 255, 0.76);
-}
-
 .user-settings {
   position: relative;
   display: flex;
@@ -359,97 +352,12 @@ textarea {
   gap: 0.75rem;
 }
 
-.product-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 240px;
-  gap: 1.25rem;
-  overflow: hidden;
-  border-radius: 36px;
-  padding: clamp(1.5rem, 4vw, 2.4rem);
-  color: #ffffff;
-  background:
-    linear-gradient(135deg, rgba(10, 41, 28, 0.92), rgba(22, 91, 58, 0.84)),
-    url("data:image/svg+xml,%3Csvg width='620' height='420' viewBox='0 0 620 420' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Ccircle cx='515' cy='55' r='180' fill='%237DE2A2' fill-opacity='.15'/%3E%3Ccircle cx='145' cy='345' r='130' fill='%238AC7FF' fill-opacity='.12'/%3E%3Cpath d='M74 260C180 132 298 105 456 145' stroke='white' stroke-opacity='.16' stroke-width='42' stroke-linecap='round'/%3E%3C/svg%3E");
-  background-size: cover;
-  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.24);
-}
-
-.hero-copy h2 {
-  max-width: 820px;
-  margin: 0;
-  font-size: clamp(2.3rem, 6vw, 5.2rem);
-  line-height: 0.95;
-  letter-spacing: -0.08em;
-}
-
-.hero-copy p {
-  max-width: 660px;
-  color: rgba(255, 255, 255, 0.76);
-  font-size: 1.05rem;
-  line-height: 1.75;
-}
-
-.hero-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  margin-top: 1.25rem;
-}
-
-.hero-card {
-  align-self: end;
-  display: grid;
-  min-height: 220px;
-  align-content: end;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 30px;
-  padding: 1.25rem;
-  background: rgba(255, 255, 255, 0.12);
-  backdrop-filter: blur(18px);
-}
-
-.hero-card strong {
-  font-size: 4.5rem;
-  line-height: 0.9;
-  letter-spacing: -0.08em;
-}
-
-.hero-card-label {
-  color: rgba(255, 255, 255, 0.7);
-  font-size: 0.86rem;
-  font-weight: 800;
-}
-
-.metric-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
-}
-
-.metric-strip div,
 .tool-panel,
 .results-panel,
 .dashboard-sidebar {
   border: 1px solid rgba(35, 86, 58, 0.12);
   background: rgba(255, 255, 255, 0.92);
   box-shadow: 0 18px 44px rgba(13, 48, 30, 0.08);
-}
-
-.metric-strip div {
-  border-radius: 24px;
-  padding: 1rem;
-}
-
-.metric-strip span {
-  display: block;
-  margin-bottom: 0.35rem;
-  color: #6d7c73;
-  font-size: 0.82rem;
-  font-weight: 800;
-}
-
-.metric-strip strong {
-  font-size: 1.05rem;
 }
 
 .dashboard-sidebar {
@@ -970,8 +878,6 @@ textarea {
     width: 100%;
   }
 
-  .product-hero,
-  .metric-strip,
   .results-grid {
     grid-template-columns: 1fr;
   }
@@ -989,10 +895,6 @@ textarea {
   .workspace-summary,
   .capability-list {
     display: none;
-  }
-
-  .hero-card {
-    min-height: 160px;
   }
 
   .stacked-forms {

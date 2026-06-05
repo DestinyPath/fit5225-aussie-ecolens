@@ -13,6 +13,7 @@ import {
 import type { SearchResult, TagCounts } from "../api/types";
 import { ResultGrid } from "../components/ResultGrid";
 import { StatusMessage } from "../components/StatusMessage";
+import { env } from "../config/env";
 import { prepareFilesForUpload } from "../utils/prepareUpload";
 import {
   formatMegabytes,
@@ -88,6 +89,14 @@ function selectedFileNames(files: FileList | null): string[] {
   return Array.from(files).map((file) => file.name);
 }
 
+function formatActionError(error: unknown) {
+  if (error instanceof Error && error.message === "Failed to fetch") {
+    return `Cannot connect to the API at ${env.apiBaseUrl || "VITE_API_BASE_URL"}. Check that the backend is running and VITE_API_BASE_URL is correct.`;
+  }
+
+  return error instanceof Error ? error.message : "Something went wrong.";
+}
+
 export function DashboardPage({ accessToken }: DashboardPageProps) {
   const [results, setResults] = useState<SearchResult[]>([]);
   const [status, setStatus] = useState<Status>(null);
@@ -119,7 +128,7 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
     } catch (error) {
       setStatus({
         type: "error",
-        message: error instanceof Error ? error.message : "Something went wrong."
+        message: formatActionError(error)
       });
       return null;
     } finally {
