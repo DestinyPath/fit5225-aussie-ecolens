@@ -408,63 +408,41 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
 
   return (
     <div className="dashboard">
-      <section className="product-hero">
-        <div className="hero-copy">
-          <p className="eyebrow">Wildlife intelligence platform</p>
-          <h2>Discover, classify, and manage Australian wildlife observations.</h2>
-          <p>
-            Upload camera-trap media, search detected species, curate tags, and monitor species activity from one
-            secure workspace.
-          </p>
-          <div className="hero-actions">
-            <button type="button" onClick={() => setActiveTool("upload")}>
-              Upload observation
-            </button>
-            <button className="secondary-button" type="button" onClick={() => setActiveTool("search")}>
-              Search library
-            </button>
-          </div>
-        </div>
-
-        <div className="hero-card">
-          <span className="hero-card-label">Current session</span>
-          <strong>{results.length}</strong>
-          <span>matching result{results.length === 1 ? "" : "s"}</span>
-        </div>
-      </section>
-
-      <section className="metric-strip" aria-label="Platform highlights">
-        <div>
-          <span>Protected</span>
-          <strong>Cognito auth</strong>
-        </div>
-        <div>
-          <span>Supported media</span>
-          <strong>Images & videos</strong>
-        </div>
-        <div>
-          <span>Search mode</span>
-          <strong>Species + tag counts</strong>
-        </div>
-      </section>
-
-      {status && <StatusMessage type={status.type}>{status.message}</StatusMessage>}
-
-      <nav className="workflow-tabs" aria-label="Aussie EcoLens tools">
-        {tools.map((tool) => (
-          <button
-            className={activeTool === tool.id ? "tab-button active" : "tab-button"}
-            key={tool.id}
-            type="button"
-            onClick={() => setActiveTool(tool.id)}
-          >
-            <span>{tool.title}</span>
-            <small>{tool.description}</small>
-          </button>
-        ))}
-      </nav>
+      {status && (
+        <StatusMessage type={status.type} onDismiss={() => setStatus(null)}>
+          {status.message}
+        </StatusMessage>
+      )}
 
       <section className="workspace-layout">
+        <aside className="dashboard-sidebar">
+          <div className="workspace-summary">
+            <span className="summary-label">Current session</span>
+            <strong>{results.length}</strong>
+            <span>matching result{results.length === 1 ? "" : "s"}</span>
+          </div>
+
+          <nav className="workflow-tabs" aria-label="Aussie EcoLens tools">
+            {tools.map((tool) => (
+              <button
+                className={activeTool === tool.id ? "tab-button active" : "tab-button"}
+                key={tool.id}
+                type="button"
+                onClick={() => setActiveTool(tool.id)}
+              >
+                <span>{tool.title}</span>
+                <small>{tool.description}</small>
+              </button>
+            ))}
+          </nav>
+
+          <div className="capability-list" aria-label="Platform capabilities">
+            <span>Cognito auth</span>
+            <span>Images & videos</span>
+            <span>Species + tag counts</span>
+          </div>
+        </aside>
+
         <div className="tool-panel">
           {activeTool === "upload" && (
             <div className="panel-section">
@@ -675,9 +653,12 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
         </div>
 
         <div className="results-panel">
-          <div className="section-heading compact">
-            <p className="eyebrow">Results</p>
-            <h2>Observation matches</h2>
+          <div className="results-heading">
+            <div className="section-heading compact">
+              <p className="eyebrow">Results</p>
+              <h2>Observation matches</h2>
+            </div>
+            <span className="result-count">{results.length}</span>
           </div>
           <ResultGrid results={results} />
         </div>
