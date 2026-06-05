@@ -147,7 +147,7 @@ textarea {
 }
 
 .user-settings-name {
-  color: #ffffff;
+  color: #143d2a;
   font-weight: 800;
   letter-spacing: -0.02em;
   white-space: nowrap;
@@ -943,14 +943,25 @@ textarea {
   }
 
   .topbar {
-    align-items: flex-start;
-    flex-direction: column;
+    align-items: center;
+    color: #143d2a;
+    flex-direction: row;
+  }
+
+  .topbar h1 {
+    color: #143d2a;
   }
 
   .user-settings {
-    align-self: stretch;
-    justify-content: space-between;
-    width: 100%;
+    min-width: 0;
+    justify-content: flex-end;
+  }
+
+  .user-settings-name {
+    color: #143d2a;
+    overflow: hidden;
+    max-width: 28vw;
+    text-overflow: ellipsis;
   }
 
   .settings-menu {
@@ -998,6 +1009,25 @@ textarea {
   .topbar {
     gap: 0.5rem;
     padding-bottom: 0.5rem;
+  }
+
+  .topbar h1 {
+    font-size: 1.2rem;
+  }
+
+  .user-settings {
+    gap: 0.45rem;
+  }
+
+  .user-settings-name {
+    max-width: 22vw;
+    font-size: 0.82rem;
+  }
+
+  .settings-trigger {
+    gap: 0.3rem;
+    padding: 0.45rem 0.65rem;
+    font-size: 0.82rem;
   }
 
   .workspace-layout {
