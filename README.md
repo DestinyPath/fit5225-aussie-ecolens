@@ -279,9 +279,3 @@ If you use GenAI tools, keep a short note in `docs/` describing:
 - Assignment PDF: `Resource/FIT5225 2026 S1 A2.pdf`
 - Starter package: `Resource/AussieEcoLense.zip`
 - Test images: `Resource/test_images.zip`
-
-
-
-
-
-我们用 AWS 作为主入口和认证平台（API Gateway、Cognito、Lambda、S3、DynamoDB、SNS），GCP 负责 AI tagging（Cloud Run）。所有用户请求经 API Gateway 与 Cognito 验证后进入 Lambda；文件上传到 S3，打标由 GCP Cloud Run 完成，元数据（标签、URL、checksum 等）写入 DynamoDB，物种邮件提醒经 SNS；前端通过 AWS API 查询结果。

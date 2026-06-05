@@ -21,7 +21,7 @@ Attach **one** customer managed policy created from:
 | Area | Members | Actions |
 |------|---------|---------|
 | Cognito pool `ap-southeast-2_b2sdoex0b` | Andrea | Manage users/clients (not delete pool) |
-| Frontend S3 + CloudFront | Andrea | `deploy-frontend.sh` |
+| Frontend S3 + CloudFront | Andrea | `deploy-frontend.sh` (includes `ListDistributions` for Console) |
 | Media S3 bucket | Jiawen / Xiaoyao | Read/write test objects |
 | DynamoDB `aussie-ecolens-api-*` | Xiaoyao (+ Eric) | CRUD for dev/debug |
 | SNS alerts topic | Xiaoyao | Subscribe / publish tests |
