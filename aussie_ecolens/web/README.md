@@ -7,6 +7,7 @@ React + Vite UI for wildlife observation: media upload, search, tagging, and ale
 - Sign up, sign in, sign out, and session protection with AWS Cognito
 - Upload images and videos
 - Search by tags, species, and uploaded query file
+- **Popular species word cloud** on the Search panel — click a tag to run a species search
 - Display image thumbnails and video URLs
 - Add or remove tags in bulk
 - Delete uploaded files
@@ -78,7 +79,42 @@ src/pages/
 src/components/
   UserSettingsMenu.tsx   # Settings dropdown in top bar
   PageShell.tsx          # Layout shell with title + settings
+  TagWordCloud.tsx       # Popular-species word cloud (Search panel)
 ```
+
+## Popular species word cloud
+
+The Search panel shows a **Popular species** word cloud above the search forms. It helps users discover common tags without typing JSON or comma-separated species names.
+
+### Behaviour
+
+1. When the user opens the **Search** tool, the UI calls `GET /tags/popular?limit=15` with the access token.
+2. Tags are rendered as clickable chips; font size reflects rank (most frequent = largest).
+3. Underscores in species names are shown as spaces (e.g. `Vombatus_ursinus` → “Vombatus ursinus”).
+4. Clicking a chip fills the species search field, highlights the chip, and runs `POST /search/species` for that tag.
+5. While a search or upload is in progress, chips are disabled; the active chip stays highlighted after selection.
+6. If the API returns no tags or the request fails, the panel is hidden (no empty placeholder).
+
+### Word cloud source files
+
+```
+src/components/TagWordCloud.tsx   # Chip layout, rank-based sizing, colour palette
+src/pages/DashboardPage.tsx       # Fetch on Search tab; handleWordCloudSelect()
+src/api/client.ts                 # getPopularTags(token, limit?)
+src/api/types.ts                  # PopularTag { tag, count }
+src/styles.css                    # .tag-word-cloud-* panel and chip styles
+```
+
+### API client
+
+```typescript
+import { getPopularTags } from "./api/client";
+
+const tags = await getPopularTags(accessToken, 15);
+// [{ tag: "Vombatus_ursinus", count: 12 }, ...]
+```
+
+No extra npm dependencies — the cloud is built from styled `<button>` chips, not a third-party word-cloud library.
 
 ## Project layout
 
@@ -144,6 +180,7 @@ Builds with `.env.production`, syncs to S3, invalidates CloudFront. See `infra/a
 The client sends `Authorization: Bearer <accessToken>`:
 
 - `POST /uploads`
+- `GET /tags/popular?limit=15`
 - `POST /search/tags`
 - `POST /search/species`
 - `GET /lookup/full-image?thumbnailUrl=...`

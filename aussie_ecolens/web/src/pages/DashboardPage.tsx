@@ -1,7 +1,8 @@
-import { type DragEvent, type FormEvent, useRef, useState } from "react";
+import { type DragEvent, type FormEvent, useEffect, useRef, useState } from "react";
 import {
   deleteFiles,
   getObservation,
+  getPopularTags,
   lookupFullImage,
   searchBySpecies,
   searchByTags,
@@ -10,9 +11,10 @@ import {
   updateTags,
   uploadFiles
 } from "../api/client";
-import type { SearchResult, TagCounts } from "../api/types";
+import type { PopularTag, SearchResult, TagCounts } from "../api/types";
 import { ResultGrid } from "../components/ResultGrid";
 import { StatusMessage } from "../components/StatusMessage";
+import { TagWordCloud } from "../components/TagWordCloud";
 import { env } from "../config/env";
 import { prepareFilesForUpload } from "../utils/prepareUpload";
 import {
@@ -115,6 +117,39 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
   const [tagOperation, setTagOperation] = useState<"1" | "0">("1");
   const [notificationEmail, setNotificationEmail] = useState("");
   const [notificationTags, setNotificationTags] = useState("");
+  const [popularTags, setPopularTags] = useState<PopularTag[]>([]);
+  const [popularTagsLoading, setPopularTagsLoading] = useState(false);
+  const [selectedCloudTag, setSelectedCloudTag] = useState("");
+
+  useEffect(() => {
+    if (activeTool !== "search" || !accessToken) {
+      return;
+    }
+
+    let cancelled = false;
+    setPopularTagsLoading(true);
+
+    getPopularTags(accessToken, 15)
+      .then((tags) => {
+        if (!cancelled) {
+          setPopularTags(tags);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPopularTags([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setPopularTagsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTool, accessToken]);
 
   async function runAction<T>(message: string, action: () => Promise<T>) {
     pollRun.current += 1;
@@ -292,6 +327,15 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
     }
   }
 
+  async function performSpeciesSearch(species: string[]) {
+    const response = await runAction("Searching by species...", () => searchBySpecies({ species }, accessToken));
+    if (response) {
+      pollRun.current += 1;
+      setResults(response);
+      setStatus({ type: "success", message: `Found ${response.length} matching result(s).` });
+    }
+  }
+
   async function handleSpeciesSearch(event: FormEvent) {
     event.preventDefault();
     const species = parseList(speciesQuery);
@@ -300,12 +344,14 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
       return;
     }
 
-    const response = await runAction("Searching by species...", () => searchBySpecies({ species }, accessToken));
-    if (response) {
-      pollRun.current += 1;
-      setResults(response);
-      setStatus({ type: "success", message: `Found ${response.length} matching result(s).` });
-    }
+    setSelectedCloudTag(species.length === 1 ? species[0] : "");
+    await performSpeciesSearch(species);
+  }
+
+  async function handleWordCloudSelect(tag: string) {
+    setSpeciesQuery(tag);
+    setSelectedCloudTag(tag);
+    await performSpeciesSearch([tag]);
   }
 
   async function lookupThumbnailUrl(url: string) {
@@ -498,7 +544,7 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
           )}
 
           {activeTool === "search" && (
-            <div className="panel-section">
+            <div className="panel-section panel-section-search">
               <div className="section-heading">
                 <p className="eyebrow">Observation library</p>
                 <h2>Search detections</h2>
@@ -512,7 +558,10 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
                     <input
                       type="text"
                       value={speciesQuery}
-                      onChange={(event) => setSpeciesQuery(event.currentTarget.value)}
+                      onChange={(event) => {
+                        setSpeciesQuery(event.currentTarget.value);
+                        setSelectedCloudTag("");
+                      }}
                       placeholder="koala, wombat"
                     />
                   </label>
@@ -568,6 +617,14 @@ export function DashboardPage({ accessToken }: DashboardPageProps) {
                   </button>
                 </form>
               </div>
+
+              <TagWordCloud
+                tags={popularTags}
+                loading={popularTagsLoading}
+                disabled={isBusy}
+                selectedTag={selectedCloudTag}
+                onSelect={handleWordCloudSelect}
+              />
             </div>
           )}
 

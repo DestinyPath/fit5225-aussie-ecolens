@@ -14,6 +14,8 @@ from api.schemas import (
     DeleteFilesModel,
     LookupResponseModel,
     NotificationSubscribeModel,
+    PopularTagModel,
+    PopularTagsResponseModel,
     SpeciesSearchModel,
     TagCountsModel,
 )
@@ -21,7 +23,7 @@ from shared.auth import auth_dependency, require_auth
 from shared.config import get_settings
 from shared.models import NotificationSubscription, Observation
 from shared.repository import get_repository
-from shared.search import filter_by_species, filter_by_tag_counts
+from shared.search import filter_by_species, filter_by_tag_counts, top_tags
 from shared.storage import (
     build_object_urls,
     delete_objects_for_urls,
@@ -193,6 +195,18 @@ async def get_observation(observation_id: str, _claims: dict = auth_dependency):
     if not observation:
         raise HTTPException(status_code=404, detail={"message": "Observation not found."})
     return observation.to_api()
+
+
+@app.get("/tags/popular")
+async def popular_tags(
+    limit: int = Query(default=15, ge=1, le=20),
+    _claims: dict = auth_dependency,
+):
+    repository = get_repository()
+    ranked = top_tags(repository.list_all(), limit=limit)
+    return PopularTagsResponseModel(
+        tags=[PopularTagModel(tag=tag, count=count) for tag, count in ranked]
+    )
 
 
 @app.post("/search/tags")

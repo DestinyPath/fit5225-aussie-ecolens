@@ -78,3 +78,12 @@ class ApiMessageModel(BaseModel):
 
 class LookupResponseModel(BaseModel):
     originalUrl: str
+
+
+class PopularTagModel(BaseModel):
+    tag: str
+    count: int
+
+
+class PopularTagsResponseModel(BaseModel):
+    tags: list[PopularTagModel]

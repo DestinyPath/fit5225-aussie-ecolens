@@ -487,6 +487,22 @@ textarea {
   gap: 0.75rem;
 }
 
+.panel-section-search {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  gap: 0.75rem;
+}
+
+.panel-section-search .stacked-forms {
+  flex: 0 0 auto;
+}
+
+.panel-section-search .tag-word-cloud-panel {
+  flex: 1;
+  min-height: 14rem;
+}
+
 .section-heading h2 {
   margin: 0;
   font-size: clamp(1.35rem, 1.8vw, 1.8rem);
@@ -535,6 +551,108 @@ textarea {
 
 .stacked-forms .elevated-card {
   align-content: center;
+}
+
+.tag-word-cloud {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.tag-word-cloud-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.35rem;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid #e0ebe4;
+  border-radius: 16px;
+  background:
+    radial-gradient(ellipse 95% 88% at 50% 50%, rgba(122, 182, 229, 0.1), transparent 78%),
+    linear-gradient(180deg, #fbfffc 0%, #f4faf6 100%);
+  min-height: 14rem;
+}
+
+.tag-word-cloud-header {
+  flex: 0 0 auto;
+}
+
+.tag-word-cloud-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6a7f73;
+}
+
+.tag-word-cloud-hint {
+  margin: 0.2rem 0 0;
+  font-size: 0.78rem;
+  color: #8a9b90;
+}
+
+.tag-word-cloud-canvas {
+  flex: 1;
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  margin-top: 0.35rem;
+}
+
+.tag-word-cloud-stage {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  align-items: center;
+  gap: 0.55rem 0.85rem;
+  width: 100%;
+  min-height: 100%;
+  padding: 0.5rem 0.25rem;
+}
+
+.tag-word-cloud-chip {
+  border: none;
+  background: rgba(255, 255, 255, 0.55);
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 1px 4px rgba(31, 79, 55, 0.06);
+  transition: background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+
+.tag-word-cloud-chip:hover:not(:disabled):not(.active) {
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 2px 8px rgba(31, 79, 55, 0.1);
+}
+
+.tag-word-cloud-chip.active {
+  background: #2f9b64;
+  box-shadow: 0 2px 10px rgba(47, 155, 100, 0.28);
+}
+
+.tag-word-cloud-canvas.is-disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.tag-word-cloud-canvas.is-disabled .tag-word-cloud-chip {
+  cursor: not-allowed;
+}
+
+.tag-word-cloud-empty {
+  flex: 1;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  font-size: 0.82rem;
+  color: #7a8f83;
 }
 
 .file-drop {

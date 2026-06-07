@@ -4,6 +4,7 @@ import type {
   BulkTagUpdateRequest,
   DeleteFilesRequest,
   NotificationSubscribeRequest,
+  PopularTag,
   SearchBySpeciesRequest,
   SearchByTagsRequest,
   SearchResult
@@ -107,6 +108,15 @@ export async function searchBySpecies(payload: SearchBySpeciesRequest, token: st
   });
 
   return parseResponse<SearchResult[]>(response);
+}
+
+export async function getPopularTags(token: string, limit = 15) {
+  const response = await fetch(endpoint(`/tags/popular?limit=${limit}`), {
+    headers: createHeaders(token, false)
+  });
+
+  const body = await parseResponse<{ tags: PopularTag[] }>(response);
+  return body.tags;
 }
 
 export async function lookupFullImage(thumbnailUrl: string, token: string) {
