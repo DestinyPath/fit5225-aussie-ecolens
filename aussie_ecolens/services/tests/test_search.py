@@ -1,5 +1,5 @@
 from shared.models import Observation
-from shared.search import filter_by_species, filter_by_tag_counts
+from shared.search import aggregate_tag_totals, filter_by_species, filter_by_tag_counts, top_tags
 
 
 def _observation(tags: dict[str, int]) -> Observation:
@@ -33,3 +33,27 @@ def test_filter_by_species_requires_each_species():
     matches = filter_by_species(data, ["koala", "wombat"])
     assert len(matches) == 1
     assert matches[0].tags["wombat"] == 1
+
+
+def test_top_tags_ranks_by_total_count_and_limits():
+    data = [
+        _observation({"Perameles_nasuta": 2}),
+        _observation({"koala": 1, "Perameles_nasuta": 1}),
+        _observation({"wombat": 5}),
+        Observation(
+            id="2",
+            file_name="pending.jpg",
+            file_type="image",
+            original_url="https://example.com/pending.jpg",
+            tags={"dingo": 9},
+            checksum="pending",
+            status="processing",
+        ),
+    ]
+    assert aggregate_tag_totals(data) == {
+        "Perameles_nasuta": 3,
+        "koala": 1,
+        "wombat": 5,
+    }
+    ranked = top_tags(data, limit=2)
+    assert ranked == [("wombat", 5), ("Perameles_nasuta", 3)]

@@ -27,6 +27,46 @@ services/
 | POST | `/tags/bulk` | Bulk add/remove tags |
 | POST | `/files/delete` | Delete files + metadata |
 | POST | `/notifications/subscribe` | Email alert subscription |
+| GET | `/tags/popular` | Top species tags for the dashboard word cloud |
+
+## Popular tags (word cloud API)
+
+`GET /tags/popular` aggregates tag counts across all **ready** observations and returns the most frequent species for the frontend word cloud.
+
+**Query parameters**
+
+| Parameter | Default | Range | Purpose |
+|-----------|---------|-------|---------|
+| `limit` | `15` | 1–20 | Maximum number of tags to return |
+
+**Response**
+
+```json
+{
+  "tags": [
+    { "tag": "Vombatus_ursinus", "count": 12 },
+    { "tag": "Phascolarctos_cinereus", "count": 8 }
+  ]
+}
+```
+
+**Ranking rules** (implemented in `shared/search.py`):
+
+- Only observations with `status` empty or `ready` are included; `processing` and `failed` records are skipped.
+- Counts are summed per species across all included observations.
+- Results are sorted by total count (descending), then species name (case-insensitive ascending).
+- The list is truncated to `limit` (capped at 20).
+
+Requires the same Cognito JWT as other protected routes.
+
+**Source files**
+
+```text
+api/app.py              # GET /tags/popular route
+api/schemas.py          # PopularTagModel, PopularTagsResponseModel
+shared/search.py        # aggregate_tag_totals(), top_tags()
+tests/test_search.py    # ranking and status-filter tests
+```
 
 ## Local development (one venv for API + tagger)
 

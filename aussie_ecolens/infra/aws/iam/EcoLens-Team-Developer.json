@@ -2,6 +2,15 @@
   "Version": "2012-10-17",
   "Statement": [
     {
+      "Sid": "CognitoConsoleList",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:DescribeUserPoolDomain",
+        "cognito-idp:ListUserPools"
+      ],
+      "Resource": "*"
+    },
+    {
       "Sid": "CognitoUserPool",
       "Effect": "Allow",
       "Action": [
@@ -19,8 +28,12 @@
         "cognito-idp:DescribeUserPool",
         "cognito-idp:DescribeUserPoolClient",
         "cognito-idp:GetGroup",
+        "cognito-idp:GetUserPoolMfaConfig",
         "cognito-idp:ListGroups",
+        "cognito-idp:ListIdentityProviders",
+        "cognito-idp:ListTagsForResource",
         "cognito-idp:ListUserPoolClients",
+        "cognito-idp:ListUserPoolReplicas",
         "cognito-idp:ListUsers",
         "cognito-idp:ListUsersInGroup",
         "cognito-idp:UpdateGroup",
@@ -28,6 +41,29 @@
         "cognito-idp:UpdateUserPoolClient"
       ],
       "Resource": "arn:aws:cognito-idp:ap-southeast-2:237422644215:userpool/ap-southeast-2_b2sdoex0b"
+    },
+    {
+      "Sid": "S3ConsoleList",
+      "Effect": "Allow",
+      "Action": ["s3:GetBucketLocation", "s3:ListAllMyBuckets"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "S3BucketConsoleRead",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetBucketCors",
+        "s3:GetBucketEncryption",
+        "s3:GetBucketPolicy",
+        "s3:GetBucketPublicAccessBlock",
+        "s3:GetBucketTagging",
+        "s3:GetBucketVersioning",
+        "s3:GetBucketWebsite"
+      ],
+      "Resource": [
+        "arn:aws:s3:::frontend-aussie-ecolens-2026-237422644215-ap-southeast-2-an",
+        "arn:aws:s3:::media-aussie-ecolens-237422644215-ap-southeast-2"
+      ]
     },
     {
       "Sid": "FrontendDeploy",
@@ -75,14 +111,23 @@
       ]
     },
     {
+      "Sid": "DynamoDBConsoleList",
+      "Effect": "Allow",
+      "Action": ["dynamodb:ListTables"],
+      "Resource": "*"
+    },
+    {
       "Sid": "DynamoDB",
       "Effect": "Allow",
       "Action": [
         "dynamodb:BatchGetItem",
         "dynamodb:BatchWriteItem",
         "dynamodb:DeleteItem",
+        "dynamodb:DescribeContinuousBackups",
         "dynamodb:DescribeTable",
+        "dynamodb:DescribeTimeToLive",
         "dynamodb:GetItem",
+        "dynamodb:ListTagsOfResource",
         "dynamodb:PutItem",
         "dynamodb:Query",
         "dynamodb:Scan",
@@ -106,13 +151,32 @@
       "Resource": "arn:aws:sns:ap-southeast-2:237422644215:aussie-ecolens-species-alerts"
     },
     {
+      "Sid": "LambdaConsoleList",
+      "Effect": "Allow",
+      "Action": ["lambda:GetAccountSettings", "lambda:ListFunctions"],
+      "Resource": "*"
+    },
+    {
       "Sid": "LambdaWorkers",
       "Effect": "Allow",
       "Action": [
         "lambda:GetFunction",
+        "lambda:GetFunctionCodeSigningConfig",
         "lambda:GetFunctionConfiguration",
+        "lambda:GetFunctionEventInvokeConfig",
+        "lambda:GetFunctionRecursionConfig",
+        "lambda:GetFunctionUrlConfig",
+        "lambda:GetPolicy",
+        "lambda:GetProvisionedConcurrencyConfig",
+        "lambda:GetRuntimeManagementConfig",
         "lambda:InvokeFunction",
+        "lambda:ListAliases",
+        "lambda:ListEventSourceMappings",
+        "lambda:ListFunctionEventInvokeConfigs",
+        "lambda:ListFunctionUrlConfigs",
+        "lambda:ListProvisionedConcurrencyConfigs",
         "lambda:ListTags",
+        "lambda:ListVersionsByFunction",
         "lambda:UpdateFunctionCode",
         "lambda:UpdateFunctionConfiguration"
       ],

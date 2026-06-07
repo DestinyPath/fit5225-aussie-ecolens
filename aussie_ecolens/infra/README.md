@@ -86,7 +86,7 @@ flowchart TB
   API --> SNS
 ```
 
-### Upload pipeline (D 方案)
+### Upload pipeline (Plan D)
 
 | Step | Component | What happens |
 |------|-----------|----------------|

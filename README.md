@@ -64,6 +64,10 @@ Implement APIs for:
   - POST JSON includes: list of URLs, tags, and `operation` = `1` add / `0` remove
 - **Delete files**
   - Provide list of URLs → delete originals + thumbnails and delete DB entries
+- **Popular tags (enhancement)** — `GET /tags/popular?limit=1..20`
+  - Aggregate species tag counts across **ready** observations for the Search-panel word cloud
+  - Response: `{ "tags": [{ "tag": "Vombatus_ursinus", "count": 12 }, ...] }` sorted by count (desc), then name
+  - See `aussie_ecolens/services/README.md` for ranking rules and auth
 
 #### 2.6 Tag-based notifications
 
@@ -72,6 +76,8 @@ Implement APIs for:
 ### 3) User Interface (20%)
 
 UI must support core flows: upload, submit queries, view results, add/remove tags, delete, sign in/out.
+
+**Popular species word cloud (Search panel):** On the Search tab, the UI loads `GET /tags/popular?limit=15` and renders species as clickable chips (font size reflects frequency; underscores shown as spaces). Clicking a chip fills the species search field and runs `POST /search/species`. Implemented in `web/src/components/TagWordCloud.tsx` — details in `aussie_ecolens/web/README.md`.
 
 ### 4) Demo & Reports (20%)
 
@@ -114,12 +120,14 @@ Create these folders at `Assignment2/` (this README lives here):
 
 > Add **student IDs** in the team report contribution table. Percentages must sum to **100%**.
 
-| Member | Share | One-line role |
-|--------|------:|---------------|
-| **Eric** | **40%** | Platform lead: auth integration, data/notifications, cross-cloud pipeline, review & debug |
-| **Andrea** | **20%** | Cognito setup + **UI/UX design** + **team report** |
-| **Jiawen** | **20%** | GCS models, Cloud Run tagger, video ~1 FPS, storage key layout |
-| **Xiaoyao** | **20%** | REST API + Lambda workers + **benchmark** |
+
+| Member      | Share   | One-line role                                                                             |
+| ----------- | ------- | ----------------------------------------------------------------------------------------- |
+| **Eric**    | **40%** | Platform lead: auth integration, data/notifications, cross-cloud pipeline, review & debug |
+| **Andrea**  | **20%** | Cognito setup + **UI/UX design** + **team report**                                        |
+| **Jiawen**  | **20%** | GCS models, Cloud Run tagger, video ~1 FPS, storage key layout                            |
+| **Xiaoyao** | **20%** | REST API + Lambda workers + **benchmark**                                                 |
+
 
 **Implementation repo:** `aussie_ecolens/` (AWS primary + GCP Cloud Run tagger). Paths below are relative to that folder unless noted.
 
@@ -147,6 +155,7 @@ Create these folders at `Assignment2/` (this README lives here):
 - **DynamoDB**: `ObservationsTable` schema (`id`, `checksum`, `status`, `tags`, URLs, `file_type`), repository layer, GSI for checksum lookups (`services/shared/dynamodb_repository.py`, SAM table resources)
 - **Subscriptions table** + tag-based **SNS** email alerts on new/updated observations (`services/shared/notifications.py`, `SubscriptionsTable`, topic ARN in template)
 - Verify query handlers read/write consistent observation shape (coordinates with Xiaoyao’s endpoint code)
+- **Popular species word cloud**: `GET /tags/popular` (`services/shared/search.py`, `services/api/app.py`) + `TagWordCloud` on Dashboard Search tab (`web/src/components/TagWordCloud.tsx`)
 
 #### Operations, review & debug
 
@@ -171,6 +180,7 @@ Create these folders at `Assignment2/` (this README lives here):
 
 - **UI/UX design**: information architecture, upload/results/search/admin flows, status states (`processing` / `ready` / `failed`), responsive layout
 - Implement React pages/components under `web/` (Dashboard, upload, results grid, search, subscriptions UI) using design system in `web/src/styles.css`
+- **Search word cloud UI**: `TagWordCloud.tsx` — chip layout, rank-based sizing, click-to-search wiring in `DashboardPage.tsx`
 - User-facing copy (e.g. video trim hint, error messages) — Eric reviews API/error alignment
 
 #### Reports & demo materials
@@ -198,9 +208,7 @@ Create these folders at `Assignment2/` (this README lives here):
 #### Storage conventions (coordinate with Eric & Xiaoyao)
 
 - Document checksum-based keys: `incoming/{checksum}.*`, `originals/{checksum}.*`, `thumbnails/{checksum}.jpg`
-- S3 metadata fields used by workers (`observation-id`, `checksum`, `file-type`)
-
-**Primary paths:** `services/tagger/`, `infra/gcp/ansible/`, `infra/gcp/README.md`
+- **Primary paths:** `services/tagger/`, `infra/gcp/ansible/`, `infra/gcp/README.md`
 
 ---
 
@@ -230,21 +238,24 @@ Create these folders at `Assignment2/` (this README lives here):
 
 ### Spec → owner matrix (quick reference)
 
-| Assignment element | Build | Review / integrate |
-|--------------------|-------|-------------------|
-| Cognito pool/client setup | Andrea | Eric |
-| Frontend JWT + protected routes | **Eric** | Andrea (UX) |
-| UI pages & visual design | Andrea | Eric |
-| Upload + S3 async pipeline | Xiaoyao (workers) + Eric (events/dedup) | Eric |
-| Thumbnails (images) | Xiaoyao | Eric |
-| Image/video auto-tag (ML) | Jiawen (Cloud Run) + Xiaoyao (Lambda call) | Eric |
-| DynamoDB observations + checksum index | **Eric** | Xiaoyao |
-| All query/admin/delete APIs | Xiaoyao | Eric |
-| SNS tag notifications + subscriptions | **Eric** | Xiaoyao |
-| AWS↔GCP WIF + Cloud Run auth | **Eric** | Jiawen |
-| Benchmark / performance evidence | Xiaoyao | Eric |
-| Team report + architecture diagram | Andrea | Eric |
-| Individual reports | Each member | — |
+
+| Assignment element                            | Build                                      | Review / integrate |
+| --------------------------------------------- | ------------------------------------------ | ------------------ |
+| Cognito pool/client setup                     | Andrea                                     | Eric               |
+| Frontend JWT + protected routes               | **Eric**                                   | Andrea (UX)        |
+| UI pages & visual design                      | Andrea                                     | Eric               |
+| Upload + S3 async pipeline                    | Xiaoyao (workers) + Eric (events/dedup)    | Eric               |
+| Thumbnails (images)                           | Xiaoyao                                    | Eric               |
+| Image/video auto-tag (ML)                     | Jiawen (Cloud Run) + Xiaoyao (Lambda call) | Eric               |
+| DynamoDB observations + checksum index        | **Eric**                                   | Xiaoyao            |
+| All query/admin/delete APIs                   | Xiaoyao                                    | Eric               |
+| Popular tags word cloud (`GET /tags/popular`) | **Eric**                                   | Andrea (UI)        |
+| SNS tag notifications + subscriptions         | **Eric**                                   | Xiaoyao            |
+| AWS↔GCP WIF + Cloud Run auth                  | **Eric**                                   | Jiawen             |
+| Benchmark / performance evidence              | Xiaoyao                                    | Eric               |
+| Team report + architecture diagram            | Andrea                                     | Eric               |
+| Individual reports                            | Each member                                | —                  |
+
 
 ## Milestones (practical timeline)
 
@@ -257,8 +268,11 @@ Create these folders at `Assignment2/` (this README lives here):
 
 - Auth method: where the JWT goes (e.g. `Authorization: Bearer <token>`)
 - Endpoint list + example request/response JSON
+  - Core search/admin endpoints: see `aussie_ecolens/services/README.md`
+  - `**GET /tags/popular?limit=15`** — popular species for word cloud; JWT required; returns `{ "tags": [{ "tag", "count" }] }`
 - Error formats + status codes
 - Storage URL format (original vs thumbnail)
+- Frontend API usage (including `getPopularTags`): `aussie_ecolens/web/README.md`
 
 ## Git workflow (to show individual contribution)
 
@@ -279,3 +293,4 @@ If you use GenAI tools, keep a short note in `docs/` describing:
 - Assignment PDF: `Resource/FIT5225 2026 S1 A2.pdf`
 - Starter package: `Resource/AussieEcoLense.zip`
 - Test images: `Resource/test_images.zip`
+

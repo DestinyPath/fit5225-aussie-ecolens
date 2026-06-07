@@ -40,3 +40,8 @@ export interface NotificationSubscribeRequest {
   email: string;
   tags: string[];
 }
+
+export interface PopularTag {
+  tag: string;
+  count: number;
+}
