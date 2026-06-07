@@ -20,12 +20,12 @@ Attach **one** customer managed policy created from:
 
 | Area | Members | Actions |
 |------|---------|---------|
-| Cognito pool `ap-southeast-2_b2sdoex0b` | Andrea | Manage users/clients (not delete pool) |
-| Frontend S3 + CloudFront | Andrea | `deploy-frontend.sh` (includes `ListDistributions` for Console) |
-| Media S3 bucket | Jiawen / Xiaoyao | Read/write test objects |
-| DynamoDB `aussie-ecolens-api-*` | Xiaoyao (+ Eric) | CRUD for dev/debug |
+| Cognito pool `ap-southeast-2_b2sdoex0b` | Andrea | List pools (console home) + manage users/clients (not delete pool) |
+| Frontend S3 + CloudFront | Andrea | `deploy-frontend.sh` (includes `ListAllMyBuckets` for S3 console) |
+| Media S3 bucket | Jiawen / Xiaoyao | Read/write test objects + console browse |
+| DynamoDB `aussie-ecolens-api-*` | Xiaoyao (+ Eric) | CRUD for dev/debug + `ListTables` for console |
 | SNS alerts topic | Xiaoyao | Subscribe / publish tests |
-| Lambda `aussie-ecolens-api-*` | Xiaoyao | Invoke, update code/config (no new functions) |
+| Lambda `aussie-ecolens-api-*` | Xiaoyao | Invoke, update code/config + `ListFunctions` for console |
 | HTTP API `prod` | All | `execute-api:Invoke` |
 | CloudWatch logs | All | Read Lambda logs |
 | CloudFormation stack | All | **Read-only** describe |
@@ -100,4 +100,66 @@ Verify group:
 
 ```bash
 aws iam list-groups-for-user --user-name andrea-ecolens   # example
+```
+
+### Cognito console still shows “Failed to fetch user pools”
+
+The Cognito **home page** calls `cognito-idp:ListUserPools` (Resource `*`). The **pool Overview** page also needs read-only actions such as `ListUserPoolReplicas`, `GetUserPoolMfaConfig`, `ListTagsForResource`, and `DescribeUserPoolDomain`. The team policy includes these in `CognitoConsoleList` + `CognitoUserPool`.
+
+1. Confirm **region** is **Asia Pacific (Sydney)** (`ap-southeast-2`) — not `us-east-1`.
+2. Eric re-publishes the policy JSON (IAM → Policies → `EcoLens-Team-Developer` → Edit → paste from `EcoLens-Team-Developer.json`).
+3. Confirm `andrea-ecolens` is in group **EcoLens-Team** with that policy attached.
+4. Andrea signs out/in or waits ~1 minute, then refresh Cognito.
+
+**Direct link** (works once pool-level permissions are attached; bypasses list if list still fails):
+
+`https://ap-southeast-2.console.aws.amazon.com/cognito/v2/idp/user-pools/ap-southeast-2_b2sdoex0b/users`
+
+**CLI check** (Andrea, profile `ecolens`, region `ap-southeast-2`):
+
+```bash
+aws cognito-idp list-user-pools --max-results 10 --region ap-southeast-2
+aws cognito-idp describe-user-pool --user-pool-id ap-southeast-2_b2sdoex0b --region ap-southeast-2
+```
+
+### S3 console: “not authorized to list buckets”
+
+The S3 **home page** calls `s3:ListAllMyBuckets` (Resource `*`). Object read/write on project buckets is scoped separately in `FrontendDeploy` and `MediaBucket`. The team policy includes `S3ConsoleList`.
+
+1. Confirm **region** is **Asia Pacific (Sydney)** (`ap-southeast-2`).
+2. Eric re-publishes the policy JSON if needed (IAM → Policies → `EcoLens-Team-Developer`).
+3. Re-login or wait ~1 minute, then refresh S3.
+
+**CLI check** (profile `ecolens`, region `ap-southeast-2`):
+
+```bash
+aws s3 ls --profile ecolens
+aws s3 ls s3://media-aussie-ecolens-237422644215-ap-southeast-2/ --profile ecolens
+```
+
+### DynamoDB console: access denied on `ListTables`
+
+The DynamoDB **dashboard** calls `dynamodb:ListTables` (Resource `*`). Table CRUD is scoped to `aussie-ecolens-api-*` in the `DynamoDB` statement. The team policy includes `DynamoDBConsoleList`.
+
+1. Confirm **region** is **Asia Pacific (Sydney)** (`ap-southeast-2`).
+2. Re-login after policy update, then refresh DynamoDB.
+
+**CLI check**:
+
+```bash
+aws dynamodb list-tables --region ap-southeast-2 --profile ecolens
+```
+
+### Lambda console: access denied on `ListFunctions`
+
+The Lambda **Functions** page calls `lambda:ListFunctions` (Resource `*`). Function invoke/update is scoped to `aussie-ecolens-api-*` in `LambdaWorkers`. The team policy includes `LambdaConsoleList`.
+
+1. Confirm **region** is **Asia Pacific (Sydney)** (`ap-southeast-2`).
+2. Re-login after policy update, then refresh Lambda.
+
+**CLI check**:
+
+```bash
+aws lambda list-functions --region ap-southeast-2 --profile ecolens \
+  --query 'Functions[?starts_with(FunctionName, `aussie-ecolens-api-`)].FunctionName'
 ```

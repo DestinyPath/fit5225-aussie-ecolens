@@ -4,7 +4,7 @@ Project documentation and submission material.
 
 | Document | Description |
 |----------|-------------|
-| [architecture/PIPELINE_D_ARCHITECTURE.md](architecture/PIPELINE_D_ARCHITECTURE.md) | **Current vs D 方案** — multi-Lambda S3 event pipeline design |
+| [architecture/PIPELINE_D_ARCHITECTURE.md](architecture/PIPELINE_D_ARCHITECTURE.md) | **Current vs Plan D** — multi-Lambda S3 event pipeline design |
 
 Suggested folders:
 

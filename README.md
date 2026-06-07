@@ -120,12 +120,14 @@ Create these folders at `Assignment2/` (this README lives here):
 
 > Add **student IDs** in the team report contribution table. Percentages must sum to **100%**.
 
-| Member | Share | One-line role |
-|--------|------:|---------------|
-| **Eric** | **40%** | Platform lead: auth integration, data/notifications, cross-cloud pipeline, review & debug |
-| **Andrea** | **20%** | Cognito setup + **UI/UX design** + **team report** |
-| **Jiawen** | **20%** | GCS models, Cloud Run tagger, video ~1 FPS, storage key layout |
-| **Xiaoyao** | **20%** | REST API + Lambda workers + **benchmark** |
+
+| Member      | Share   | One-line role                                                                             |
+| ----------- | ------- | ----------------------------------------------------------------------------------------- |
+| **Eric**    | **40%** | Platform lead: auth integration, data/notifications, cross-cloud pipeline, review & debug |
+| **Andrea**  | **20%** | Cognito setup + **UI/UX design** + **team report**                                        |
+| **Jiawen**  | **20%** | GCS models, Cloud Run tagger, video ~1 FPS, storage key layout                            |
+| **Xiaoyao** | **20%** | REST API + Lambda workers + **benchmark**                                                 |
+
 
 **Implementation repo:** `aussie_ecolens/` (AWS primary + GCP Cloud Run tagger). Paths below are relative to that folder unless noted.
 
@@ -206,9 +208,7 @@ Create these folders at `Assignment2/` (this README lives here):
 #### Storage conventions (coordinate with Eric & Xiaoyao)
 
 - Document checksum-based keys: `incoming/{checksum}.*`, `originals/{checksum}.*`, `thumbnails/{checksum}.jpg`
-- S3 metadata fields used by workers (`observation-id`, `checksum`, `file-type`)
-
-**Primary paths:** `services/tagger/`, `infra/gcp/ansible/`, `infra/gcp/README.md`
+- **Primary paths:** `services/tagger/`, `infra/gcp/ansible/`, `infra/gcp/README.md`
 
 ---
 
@@ -238,22 +238,24 @@ Create these folders at `Assignment2/` (this README lives here):
 
 ### Spec → owner matrix (quick reference)
 
-| Assignment element | Build | Review / integrate |
-|--------------------|-------|-------------------|
-| Cognito pool/client setup | Andrea | Eric |
-| Frontend JWT + protected routes | **Eric** | Andrea (UX) |
-| UI pages & visual design | Andrea | Eric |
-| Upload + S3 async pipeline | Xiaoyao (workers) + Eric (events/dedup) | Eric |
-| Thumbnails (images) | Xiaoyao | Eric |
-| Image/video auto-tag (ML) | Jiawen (Cloud Run) + Xiaoyao (Lambda call) | Eric |
-| DynamoDB observations + checksum index | **Eric** | Xiaoyao |
-| All query/admin/delete APIs | Xiaoyao | Eric |
-| Popular tags word cloud (`GET /tags/popular`) | **Eric** | Andrea (UI) |
-| SNS tag notifications + subscriptions | **Eric** | Xiaoyao |
-| AWS↔GCP WIF + Cloud Run auth | **Eric** | Jiawen |
-| Benchmark / performance evidence | Xiaoyao | Eric |
-| Team report + architecture diagram | Andrea | Eric |
-| Individual reports | Each member | — |
+
+| Assignment element                            | Build                                      | Review / integrate |
+| --------------------------------------------- | ------------------------------------------ | ------------------ |
+| Cognito pool/client setup                     | Andrea                                     | Eric               |
+| Frontend JWT + protected routes               | **Eric**                                   | Andrea (UX)        |
+| UI pages & visual design                      | Andrea                                     | Eric               |
+| Upload + S3 async pipeline                    | Xiaoyao (workers) + Eric (events/dedup)    | Eric               |
+| Thumbnails (images)                           | Xiaoyao                                    | Eric               |
+| Image/video auto-tag (ML)                     | Jiawen (Cloud Run) + Xiaoyao (Lambda call) | Eric               |
+| DynamoDB observations + checksum index        | **Eric**                                   | Xiaoyao            |
+| All query/admin/delete APIs                   | Xiaoyao                                    | Eric               |
+| Popular tags word cloud (`GET /tags/popular`) | **Eric**                                   | Andrea (UI)        |
+| SNS tag notifications + subscriptions         | **Eric**                                   | Xiaoyao            |
+| AWS↔GCP WIF + Cloud Run auth                  | **Eric**                                   | Jiawen             |
+| Benchmark / performance evidence              | Xiaoyao                                    | Eric               |
+| Team report + architecture diagram            | Andrea                                     | Eric               |
+| Individual reports                            | Each member                                | —                  |
+
 
 ## Milestones (practical timeline)
 
@@ -267,7 +269,7 @@ Create these folders at `Assignment2/` (this README lives here):
 - Auth method: where the JWT goes (e.g. `Authorization: Bearer <token>`)
 - Endpoint list + example request/response JSON
   - Core search/admin endpoints: see `aussie_ecolens/services/README.md`
-  - **`GET /tags/popular?limit=15`** — popular species for word cloud; JWT required; returns `{ "tags": [{ "tag", "count" }] }`
+  - `**GET /tags/popular?limit=15`** — popular species for word cloud; JWT required; returns `{ "tags": [{ "tag", "count" }] }`
 - Error formats + status codes
 - Storage URL format (original vs thumbnail)
 - Frontend API usage (including `getPopularTags`): `aussie_ecolens/web/README.md`
@@ -291,3 +293,4 @@ If you use GenAI tools, keep a short note in `docs/` describing:
 - Assignment PDF: `Resource/FIT5225 2026 S1 A2.pdf`
 - Starter package: `Resource/AussieEcoLense.zip`
 - Test images: `Resource/test_images.zip`
+

@@ -46,17 +46,17 @@ ansible-playbook playbooks/deploy-tagger.yml
 
 | Goal | Command |
 |------|---------|
-| **只 build + push 镜像**（跳过 GCS 上传） | `ansible-playbook playbooks/deploy-tagger.yml --tags image` |
-| 只上传模型到 GCS | `ansible-playbook playbooks/deploy-tagger.yml --tags gcs` |
-| 只部署 Cloud Run（镜像/模型已就绪） | `ansible-playbook playbooks/deploy-tagger.yml --tags cloudrun` |
-| 跳过 GCS，build 后立刻部署 | `ansible-playbook playbooks/deploy-tagger.yml --tags image,cloudrun` |
+| **Build + push image only** (skip GCS upload) | `ansible-playbook playbooks/deploy-tagger.yml --tags image` |
+| Upload models to GCS only | `ansible-playbook playbooks/deploy-tagger.yml --tags gcs` |
+| Deploy Cloud Run only (image/models already ready) | `ansible-playbook playbooks/deploy-tagger.yml --tags cloudrun` |
+| Skip GCS; build then deploy immediately | `ansible-playbook playbooks/deploy-tagger.yml --tags image,cloudrun` |
 
-**只 build/push** 时不需要本地 `models/*.pt`；但 **部署 Cloud Run** 仍需要 GCS 里已有 `mdv5a.pt` 和 `model.pt`（或之后单独跑 `--tags gcs`）。
+**Build/push only** does not require local `models/*.pt`; **Cloud Run deploy** still needs `mdv5a.pt` and `model.pt` in GCS (or run `--tags gcs` separately afterward).
 
 ### Manual build/push (no Ansible)
 
 ```bash
-# 从 all.yml 里取 project / region / repo 名
+# Read project / region / repo names from all.yml
 export PROJECT=your-gcp-project-id
 export REGION=australia-southeast1
 export IMAGE=${REGION}-docker.pkg.dev/${PROJECT}/aussie-ecolens/tagger:latest

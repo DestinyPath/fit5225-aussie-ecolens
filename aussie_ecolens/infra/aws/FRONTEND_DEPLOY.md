@@ -30,6 +30,8 @@ Update `web/.env.production` (`VITE_API_BASE_URL`, etc.) before building when th
 
 | Issue | Fix |
 |-------|-----|
+| `Unable to locate credentials` (CLI) | Create IAM access key → `aws configure --profile ecolens` → `AWS_PROFILE=ecolens ./infra/aws/deploy-frontend.sh` |
+| S3 console: cannot list buckets | Team policy needs `s3:ListAllMyBuckets` (see `infra/aws/iam/EcoLens-Team-Developer.json`); re-login after policy update |
 | `AccessDenied` XML | Use CloudFront URL only; check S3 OAC bucket policy in console |
 | Login error | App client has `USER_PASSWORD_AUTH`; check `VITE_COGNITO_CLIENT_ID` / authority in `.env.production` |
 | Stale UI | Wait for invalidation or hard refresh |
