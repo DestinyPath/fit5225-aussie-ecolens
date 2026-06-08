@@ -1,35 +1,35 @@
-# Upload pipeline — current vs D 方案（多 Lambda + S3 事件链）
+# Upload pipeline — current vs. Plan D (multi-Lambda + S3 event chain)
 
-本文说明 **dev 分支当前实现** 与作业推荐的 **D 方案**（S3 触发多条 Lambda 工作流）的差异，并给出基于现有代码结构的改造蓝图，便于团队报告与后续实现。
+This document explains the difference between the **current dev-branch implementation** and the assignment-recommended **Plan D** (S3-triggered multi-Lambda workflow), and provides a migration blueprint based on the existing code structure for team reports and follow-up implementation.
 
-相关代码位置：
+Related code locations:
 
-| 组件 | 路径 |
-|------|------|
-| 上传 API（当前同步编排） | `services/api/app.py` → `POST /uploads` |
-| S3 / 缩略图 / checksum | `services/shared/storage.py`, `shared/thumbnails.py` |
-| 打标客户端 | `services/shared/tagger.py` → GCP Cloud Run |
-| 元数据 | `services/shared/dynamodb_repository.py` |
+| Component | Path |
+|-----------|------|
+| Upload API (current synchronous orchestration) | `services/api/app.py` → `POST /uploads` |
+| S3 / thumbnails / checksum | `services/shared/storage.py`, `shared/thumbnails.py` |
+| Tagging client | `services/shared/tagger.py` → GCP Cloud Run |
+| Metadata | `services/shared/dynamodb_repository.py` |
 | SNS | `services/shared/notifications.py` |
-| SAM 部署 | `infra/aws/template.yaml`, `deploy-api.sh` |
-| 总架构 | `infra/README.md` |
+| SAM deployment | `infra/aws/template.yaml`, `deploy-api.sh` |
+| Overall architecture | `infra/README.md` |
 
 ---
 
-## 1. 当前架构（已实现）
+## 1. Current architecture (implemented)
 
-### 1.1 流程
+### 1.1 Flow
 
-用户经 CloudFront 打开前端 → Cognito 登录 → `POST /uploads`（文件在 HTTP body）→ **单个 `ApiFunction` Lambda** 在一次请求内顺序完成：
+The user opens the frontend via CloudFront → Cognito login → `POST /uploads` (file in HTTP body) → a **single `ApiFunction` Lambda** sequentially completes everything in one request:
 
-1. SHA-256 去重（DynamoDB `ChecksumIndex`）
-2. 调用 GCP Cloud Run 打标（图像；视频在生产常跳过或 mock）
-3. 上传 S3：`originals/{checksum}.ext`，图像另写 `thumbnails/{checksum}.jpg`
-4. 写入 DynamoDB + 可选 SNS `publish`
+1. SHA-256 deduplication (DynamoDB `ChecksumIndex`)
+2. Call GCP Cloud Run for tagging (images; video is often skipped or mocked in production)
+3. Upload to S3: `originals/{checksum}.ext`, with images also written to `thumbnails/{checksum}.jpg`
+4. Write to DynamoDB + optional SNS `publish`
 
 ```mermaid
 sequenceDiagram
-    participant UI as 前端
+    participant UI as Frontend
     participant APIGW as API Gateway
     participant API as ApiFunction Lambda
     participant CR as Cloud Run Tagger
@@ -38,66 +38,66 @@ sequenceDiagram
     participant SNS as SNS
 
     UI->>APIGW: POST /uploads (multipart)
-    APIGW->>API: 同步调用 ≤30s
-    API->>API: checksum 去重
-    API->>CR: POST /predict（可选）
+    APIGW->>API: synchronous call ≤30s
+    API->>API: checksum dedup
+    API->>CR: POST /predict (optional)
     API->>S3: put originals + thumbnails
     API->>DDB: save observation
-    API->>SNS: publish（新观测）
-    API-->>UI: 完整结果（含 tags）
+    API->>SNS: publish (new observation)
+    API-->>UI: full result (incl. tags)
 ```
 
-### 1.2 优点
+### 1.2 Advantages
 
-- 实现简单，一条请求即可在 UI 看到最终 tags
-- 查询 / 管理 / 订阅 API 均已就绪
-- 多云清晰：AWS 入口 + 存储 + 元数据，GCP 推理
+- Simple implementation; UI sees final tags in a single request
+- Query / management / subscription APIs are all ready
+- Clear multi-cloud split: AWS entry + storage + metadata, GCP inference
 
-### 1.3 局限（为何考虑 D 方案）
+### 1.3 Limitations (why consider Plan D)
 
-| 问题 | 原因 |
-|------|------|
-| API Gateway **~30s** 超时 | 打标 + 上传同在一次 HTTP 请求内 |
-| 视频易 503 / mock 标签 | 无法在 API Lambda 内长时间跑 Cloud Run 视频推理 |
-| 作业表述「upload triggers workflow(s)」 | 当前是 **API 内同步编排**，不是 **S3 Event → Lambda 链** |
-| 单函数承担过多职责 | 不利于按步骤扩缩容、重试、独立超时 |
+| Issue | Cause |
+|-------|-------|
+| API Gateway **~30s** timeout | Tagging + upload happen in the same HTTP request |
+| Video often 503 / mock tags | Cannot run long Cloud Run video inference inside the API Lambda |
+| Assignment wording "upload triggers workflow(s)" | Current design is **synchronous orchestration inside the API**, not an **S3 Event → Lambda chain** |
+| Single function carries too many responsibilities | Hard to scale, retry, and set timeouts per step independently |
 
-### 1.4 当前 SAM 资源（`template.yaml`）
+### 1.4 Current SAM resources (`template.yaml`)
 
-- `ApiFunction` — HTTP API + 全部 REST
+- `ApiFunction` — HTTP API + all REST endpoints
 - `ObservationsTable` / `SubscriptionsTable` — DynamoDB
 - `NotificationsTopic` — SNS
-- 媒体桶 **不在栈内创建**（参数 `MediaBucketName` 指向已有桶）
+- Media bucket **not created in the stack** (parameter `MediaBucketName` points to an existing bucket)
 
 ---
 
-## 2. D 方案目标架构（推荐改造）
+## 2. Plan D target architecture (recommended migration)
 
-将上传后处理拆成 **3 个 Lambda**，用 **S3 对象事件** 串联（满足「多步 serverless workflow」）：
+Split post-upload processing into **3 Lambdas**, chained via **S3 object events** (satisfies "multi-step serverless workflow"):
 
 ```mermaid
 flowchart TB
-    subgraph client [客户端]
+    subgraph client [Client]
         UI[React Dashboard]
     end
 
-    subgraph aws_api [AWS API 层]
+    subgraph aws_api [AWS API layer]
         APIGW[HTTP API]
-        API[ApiFunction<br/>仅接入 + 校验 + 写 pending]
+        API[ApiFunction<br/>ingest + validate + write pending only]
     end
 
-    subgraph s3 [S3 媒体桶]
+    subgraph s3 [S3 media bucket]
         IN[incoming/]
         OR[originals/]
         TH[thumbnails/]
     end
 
-    subgraph workers [S3 触发的 Worker Lambda]
+    subgraph workers [S3-triggered worker Lambdas]
         L1[ThumbnailFunction<br/>incoming → originals + thumbnails]
-        L2[TaggerFunction<br/>originals → 打标 + DDB + SNS]
+        L2[TaggerFunction<br/>originals → tag + DDB + SNS]
     end
 
-    subgraph data [数据与通知]
+    subgraph data [Data & notifications]
         DDB[(DynamoDB)]
         SNS[SNS Topic]
     end
@@ -107,9 +107,9 @@ flowchart TB
     end
 
     UI -->|POST /uploads| APIGW --> API
-    API -->|put 原始字节| IN
+    API -->|put raw bytes| IN
     API -->|save status=processing| DDB
-    API -->|202 / 含 observationId| UI
+    API -->|202 / with observationId| UI
 
     IN -->|ObjectCreated| L1
     L1 --> OR
@@ -122,133 +122,133 @@ flowchart TB
     L2 --> SNS
 ```
 
-### 2.1 各阶段职责
+### 2.1 Responsibilities per stage
 
-| 阶段 | Lambda | 触发 | 输入 | 输出 |
-|------|--------|------|------|------|
-| **接入** | `ApiFunction` | `POST /uploads` | 文件 + JWT | `incoming/{checksum}.ext`；DynamoDB 记录 `status: processing`；**快速返回**（可带空 tags） |
-| **缩略图** | `ThumbnailFunction` | S3 `incoming/*` | 对象字节 + 元数据 | `originals/*`；图像另写 `thumbnails/*`；删除 `incoming` |
-| **打标** | `TaggerFunction` | S3 `originals/*` | `originals` 对象 | 调 Cloud Run；更新 DynamoDB `tags` + `status: ready`；`sns.publish` |
+| Stage | Lambda | Trigger | Input | Output |
+|-------|--------|---------|-------|--------|
+| **Ingest** | `ApiFunction` | `POST /uploads` | file + JWT | `incoming/{checksum}.ext`; DynamoDB record with `status: processing`; **fast return** (may include empty tags) |
+| **Thumbnail** | `ThumbnailFunction` | S3 `incoming/*` | object bytes + metadata | `originals/*`; images also written to `thumbnails/*`; delete `incoming` |
+| **Tagging** | `TaggerFunction` | S3 `originals/*` | `originals` object | call Cloud Run; update DynamoDB `tags` + `status: ready`; `sns.publish` |
 
-视频：Thumbnail 阶段只写 `originals/`（无 thumbnail）；Tagger 阶段跑 1 fps 视频推理（**不受 API Gateway 30s 限制**，Lambda 可设 120s+）。
+Video: the Thumbnail stage only writes `originals/` (no thumbnail); the Tagger stage runs 1 fps video inference (**not limited by API Gateway 30s**; Lambda can be set to 120s+).
 
-### 2.2 S3 前缀约定
+### 2.2 S3 prefix conventions
 
-| 前缀 | 用途 | 谁写入 | 谁读取 |
-|------|------|--------|--------|
-| `incoming/` | 上传暂存，触发缩略图 Lambda | ApiFunction | ThumbnailFunction |
-| `originals/` | 正式原图/视频，触发打标 Lambda | ThumbnailFunction | TaggerFunction、前端 |
-| `thumbnails/` | 图像缩略图（仅 image） | ThumbnailFunction | 前端、lookup API |
+| Prefix | Purpose | Written by | Read by |
+|--------|---------|------------|---------|
+| `incoming/` | Upload staging; triggers thumbnail Lambda | ApiFunction | ThumbnailFunction |
+| `originals/` | Canonical originals (image/video); triggers tagging Lambda | ThumbnailFunction | TaggerFunction, frontend |
+| `thumbnails/` | Image thumbnails (images only) | ThumbnailFunction | Frontend, lookup API |
 
-对象元数据建议（S3 User metadata，键名小写）：
+Recommended object metadata (S3 user metadata, lowercase keys):
 
-- `observation-id` — DynamoDB 主键
-- `file-name` — 原始文件名
-- `content-type` — MIME
+- `observation-id` — DynamoDB primary key
+- `file-name` — original filename
+- `content-type` — MIME type
 
-### 2.3 DynamoDB 观测记录扩展
+### 2.3 DynamoDB observation record extensions
 
-在现有 `Observation` 上增加字段（改造时）：
+Add fields to the existing `Observation` (during migration):
 
-| 字段 | 说明 |
-|------|------|
+| Field | Description |
+|-------|-------------|
 | `status` | `processing` \| `ready` \| `failed` |
-| `checksum` | 已有，去重 |
-| `tags` | `processing` 时可为 `{}`，Tagger 完成后写入 |
+| `checksum` | already present; used for deduplication |
+| `tags` | may be `{}` while `processing`; populated after Tagger completes |
 
-前端：上传后若 `status === "processing"`，轮询 `GET /observations/{id}` 或刷新列表，直到 `ready`。
+Frontend: after upload, if `status === "processing"`, poll `GET /observations/{id}` or refresh the list until `ready`.
 
-### 2.4 与现有模块的映射
+### 2.4 Mapping to existing modules
 
-不必拆成 README 里建议的多个独立仓库目录；在 **同一 `services/` 包** 内增加 worker 入口即可：
+No need to split into multiple independent repo directories as suggested in README; add worker entry points within the **same `services/` package**:
 
 ```text
 services/
 ├── api/
-│   ├── app.py              # 精简 /uploads：只 staging + pending
-│   └── handler.py          # Mangum（不变）
+│   ├── app.py              # slim /uploads: staging + pending only
+│   └── handler.py          # Mangum (unchanged)
 ├── workers/
 │   ├── thumbnail_handler.py   # S3 event → shared.pipeline.run_thumbnail_stage
 │   └── tagger_handler.py      # S3 event → shared.pipeline.run_tagger_stage
 └── shared/
-    ├── pipeline.py         # 两阶段共用逻辑（新建）
-    ├── storage.py          # + incoming/original key 工具函数
-    └── tagger.py           # TaggerFunction 上可开 TAGGER_VIDEO_SYNC_IN_LAMBDA=true
+    ├── pipeline.py         # shared logic for both stages (new)
+    ├── storage.py          # + incoming/original key helpers
+    └── tagger.py           # TaggerFunction may set TAGGER_VIDEO_SYNC_IN_LAMBDA=true
 ```
 
-`deploy-api.sh` 继续 rsync `api/` + `shared/` + `workers/` → `.lambda-src/`。
+`deploy-api.sh` continues to rsync `api/` + `shared/` + `workers/` → `.lambda-src/`.
 
 ---
 
-## 3. 当前 vs D 对照
+## 3. Current vs. Plan D comparison
 
-| 维度 | 当前（dev） | D 方案 |
-|------|-------------|--------|
-| Lambda 数量 | 1（ApiFunction） | 3（Api + Thumbnail + Tagger） |
-| 触发方式 | HTTP 同步 | HTTP + S3 `ObjectCreated` × 2 |
-| 返回时机 | 打标+存库完成后 | 写入 `incoming` + pending 后即可返回 |
-| 视频真实打标 | 常 mock / 跳过 | TaggerFunction 异步，可开真推理 |
-| 作业「workflow」 | 逻辑上有，形态为单函数内顺序 | 显式多函数 + 事件驱动 |
-| 前端改动 | 无 | 处理中状态 + 轮询 |
-| 部署复杂度 | 低 | 中（需配置桶通知，见下） |
-
----
-
-## 4. AWS 部署要点（D 方案）
-
-### 4.1 `template.yaml` 新增
-
-- `ThumbnailFunction` / `TaggerFunction`：同 `CodeUri: .lambda-src/`，不同 `Handler`
-- 环境变量与 `ApiFunction` 共享 S3、DynamoDB、SNS、`TAGGER_URL`
-- **TaggerFunction** 建议：`TAGGER_VIDEO_SYNC_IN_LAMBDA=true`，`Timeout: 300`（按需）
-- IAM：两 Worker 对媒体桶 `s3:GetObject` / `PutObject` / `DeleteObject`
-
-### 4.2 已有媒体桶的 S3 事件
-
-媒体桶由参数引用、**不在 SAM 栈内创建** 时，CloudFormation 无法直接用 `Events: S3` 绑定外部桶。可选：
-
-1. **推荐**：`deploy-api.sh` 末尾执行 `configure-s3-pipeline.sh`  
-   - `aws lambda add-permission`（允许 S3 调用两 Worker）  
-   - `aws s3api put-bucket-notification-configuration`（`incoming/` → Thumbnail，`originals/` → Tagger）  
-2. 或在控制台手动配置桶通知（易与脚本冲突，需团队统一）
-
-注意：一个桶只有一份 notification 配置，合并时需保留已有规则。
-
-### 4.3 本地开发
-
-| 模式 | 行为 |
-|------|------|
-| `PIPELINE_ASYNC=false` 或无 S3 | `POST /uploads` 内联跑两阶段（等同当前行为） |
-| `PIPELINE_ASYNC=true` + 配好 S3 | 与生产一致，经 `incoming/` 触发 |
-
-`services/.env` 示例见 `.env.example`；生产环境变量由 SAM 注入，不读 `.env`。
+| Dimension | Current (dev) | Plan D |
+|-----------|---------------|--------|
+| Lambda count | 1 (ApiFunction) | 3 (Api + Thumbnail + Tagger) |
+| Trigger model | HTTP synchronous | HTTP + S3 `ObjectCreated` × 2 |
+| Response timing | after tagging + DB write complete | after writing to `incoming` + pending record |
+| Real video tagging | often mocked / skipped | TaggerFunction async; real inference possible |
+| Assignment "workflow" | logically present, but sequential inside one function | explicit multi-function + event-driven |
+| Frontend changes | none | processing state + polling |
+| Deployment complexity | low | medium (bucket notifications required; see below) |
 
 ---
 
-## 5. 改造任务清单（实施顺序）
+## 4. AWS deployment notes (Plan D)
 
-1. **模型** — `Observation.status`；`to_api()` 返回 `status`
-2. **存储** — `upload_to_incoming()`、`copy_incoming_to_original()` 等（`shared/storage.py`）
-3. **流水线** — `shared/pipeline.py`：`run_thumbnail_stage` / `run_tagger_stage`
-4. **Workers** — `workers/thumbnail_handler.py`、`workers/tagger_handler.py`
-5. **API** — 精简 `POST /uploads`；新增 `GET /observations/{id}`
-6. **SAM** — 两 Worker + 输出 ARN
-7. **脚本** — `infra/aws/configure-s3-pipeline.sh` 并在 `deploy-api.sh` 调用
-8. **前端** — 上传后轮询、`ResultGrid` 显示「处理中」
-9. **文档** — 更新 `infra/README.md` mermaid；团队报告架构图与 D 方案对齐
+### 4.1 New additions to `template.yaml`
+
+- `ThumbnailFunction` / `TaggerFunction`: same `CodeUri: .lambda-src/`, different `Handler`
+- Environment variables shared with `ApiFunction`: S3, DynamoDB, SNS, `TAGGER_URL`
+- **TaggerFunction** recommendations: `TAGGER_VIDEO_SYNC_IN_LAMBDA=true`, `Timeout: 300` (as needed)
+- IAM: both workers need `s3:GetObject` / `PutObject` / `DeleteObject` on the media bucket
+
+### 4.2 S3 events on an existing media bucket
+
+When the media bucket is referenced by parameter and **not created inside the SAM stack**, CloudFormation cannot bind external buckets directly via `Events: S3`. Options:
+
+1. **Recommended**: run `configure-s3-pipeline.sh` at the end of `deploy-api.sh`
+   - `aws lambda add-permission` (allow S3 to invoke both workers)
+   - `aws s3api put-bucket-notification-configuration` (`incoming/` → Thumbnail, `originals/` → Tagger)
+2. Or configure bucket notifications manually in the console (easy to conflict with scripts; team should standardize on one approach)
+
+Note: a bucket has only one notification configuration; merge rules carefully to preserve existing ones.
+
+### 4.3 Local development
+
+| Mode | Behavior |
+|------|----------|
+| `PIPELINE_ASYNC=false` or no S3 | `POST /uploads` runs both stages inline (same as current behavior) |
+| `PIPELINE_ASYNC=true` + S3 configured | matches production; triggered via `incoming/` |
+
+See `.env.example` for a `services/.env` sample; production env vars are injected by SAM and do not read `.env`.
 
 ---
 
-## 6. 答辩 / 报告可照读的摘要
+## 5. Migration task list (implementation order)
 
-> 我们采用 AWS 作为统一入口（Cognito、API Gateway、Lambda、S3、DynamoDB、SNS），GCP Cloud Run 负责物种识别。  
-> **当前版本**在 Upload API Lambda 内同步完成去重、打标与入库；  
-> **目标 D 方案**将处理拆为 S3 触发的缩略图 Lambda 与打标 Lambda，使上传请求快速返回，并支持异步视频推理与更符合 FIT5225 对 event-driven workflow 的要求。
+1. **Model** — `Observation.status`; `to_api()` returns `status`
+2. **Storage** — `upload_to_incoming()`, `copy_incoming_to_original()`, etc. (`shared/storage.py`)
+3. **Pipeline** — `shared/pipeline.py`: `run_thumbnail_stage` / `run_tagger_stage`
+4. **Workers** — `workers/thumbnail_handler.py`, `workers/tagger_handler.py`
+5. **API** — slim `POST /uploads`; add `GET /observations/{id}`
+6. **SAM** — two workers + output ARNs
+7. **Scripts** — `infra/aws/configure-s3-pipeline.sh` and invoke from `deploy-api.sh`
+8. **Frontend** — post-upload polling; `ResultGrid` shows "processing"
+9. **Docs** — update `infra/README.md` mermaid; align team report architecture diagram with Plan D
 
 ---
 
-## 7. 相关文档
+## 6. Summary for presentation / report
 
-- [infra/README.md](../../infra/README.md) — 多云总览  
-- [infra/aws/BACKEND_DEPLOY.md](../../infra/aws/BACKEND_DEPLOY.md) — API 部署、SNS、视频 mock 说明  
-- [Assignment2/README.md](../../../README.md) — 作业功能清单  
+> We use AWS as the unified entry point (Cognito, API Gateway, Lambda, S3, DynamoDB, SNS), with GCP Cloud Run handling species recognition.
+> **The current version** synchronously completes deduplication, tagging, and persistence inside the Upload API Lambda;
+> **Plan D** splits processing into S3-triggered thumbnail and tagging Lambdas so upload requests return quickly, enabling async video inference and better alignment with FIT5225 event-driven workflow requirements.
+
+---
+
+## 7. Related documentation
+
+- [infra/README.md](../../infra/README.md) — multi-cloud overview
+- [infra/aws/BACKEND_DEPLOY.md](../../infra/aws/BACKEND_DEPLOY.md) — API deployment, SNS, video mock notes
+- [Assignment2/README.md](../../../README.md) — assignment feature checklist
